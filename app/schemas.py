@@ -126,6 +126,15 @@ class MatchResult(BaseModel):
     suggestions: list[Suggestion] = Field(default_factory=list, title="改写建议")
 
 
+class AnswerScore(BaseModel):
+    model_config = ConfigDict(title="回答评分")
+
+    score: int = Field(ge=0, le=100, title="得分", description="0-100")
+    strengths: list[str] = Field(default_factory=list, title="亮点")
+    weaknesses: list[str] = Field(default_factory=list, title="不足")
+    feedback: str = Field(title="点评", description="给候选人的具体改进建议")
+
+
 def resume_json_schema() -> dict:
     """给 LLM 看的 JSON Schema（去掉 pydantic 的元信息，保持简洁）。"""
     return ResumeData.model_json_schema()
