@@ -15,7 +15,7 @@ from app.agent.prompts import (
     OPENING_USER_MESSAGE,
     build_interviewer_prompt,
 )
-from app.agent.tools import ToolContext
+from app.agent.tools import ToolContext, score_answer
 from app.db.models import (
     Evaluation,
     Interview,
@@ -100,6 +100,14 @@ def _build_context(
         jd_text=jd.raw_text,
         provider=provider,
     )
+
+
+def _last_assistant_content(db: Session, interview_id: int) -> str:
+    """取本场面试最近一条助手消息（即面试官刚问的问题）。"""
+    for m in reversed(list_messages(db, interview_id)):
+        if m.role == "assistant" and m.content.strip():
+            return m.content.strip()
+    return ""
 
 
 def _history_messages(db: Session, interview_id: int) -> list[dict[str, Any]]:
@@ -259,6 +267,30 @@ async def stream_turn(
 
     if not final_content:
         final_content = streamed_text
+
+    # 3.5 兜底：模型有时会忘记调用 score_answer。只要本轮候选人是在回答问题
+    #     （不是"结束面试"之类），且模型没有打分，就由代码补一次评分，保证每轮都有成绩。
+    is_closing = ("结束面试" in user_text) or (user_text.strip() in {"结束", "结束吧", "没了", "没有了"})
+    if not error and not ctx.scores and not is_closing:
+        last_question = _last_assistant_content(db, interview_id)
+        try:
+            record = await score_answer(
+                {"question": last_question or "（上一轮问题）", "answer": user_text}, ctx
+            )
+            trace.append(
+                {
+                    "type": "tool_call",
+                    "id": "auto_score",
+                    "name": "score_answer",
+                    "arguments": {"question": last_question, "answer": user_text, "auto": True},
+                }
+            )
+            trace.append(
+                {"type": "tool_result", "id": "auto_score", "name": "score_answer", "ok": True}
+            )
+            logger.info("面试 %s 本轮模型未打分，已自动补评：%s 分", interview_id, record.get("score"))
+        except Exception as e:
+            logger.warning("面试 %s 自动补评失败：%s", interview_id, e)
 
     # 4. 落库：助手回答（含工具轨迹）、本轮笔记与评分
     if final_content.strip() or trace:

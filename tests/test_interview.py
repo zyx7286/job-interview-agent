@@ -193,6 +193,7 @@ def test_second_turn_loads_existing_notes_and_history(db_session, monkeypatch):
         calls.append({"messages": messages, "notes_at_start": list(ctx.notes)})
         idx = len(calls)
         ctx.notes.append({"category": "weakness", "note": f"第{idx}轮薄弱点"})
+        ctx.scores.append({"question": "q", "answer": "a", "score": 70 + idx, "strengths": [], "weaknesses": [], "feedback": ""})
         yield AgentEvent(type="token", text=f"第{idx}轮回答")
         yield AgentEvent(type="done", data={"iterations": 1, "content": f"第{idx}轮回答"})
 
@@ -400,3 +401,67 @@ def test_report_api_without_evaluations(db_session, client):
     resp = client.get(f"/api/interviews/{interview.id}/report")
     assert resp.status_code == 400
     assert "还没有回答评分记录" in resp.json()["detail"]
+
+
+# ---------- 模型漏打分时的自动补评 ----------
+def test_turn_auto_scores_when_model_forgets(db_session, monkeypatch):
+    resume, jd = _seed(db_session)
+    monkeypatch.setattr(interview_service, "run_agent", _fake_run_agent(OPENING_HANDLER))
+    interview, _ = asyncio.run(create_interview(db_session, resume.id, jd.id))
+
+    async def lazy_handler(messages, ctx):
+        # 模拟模型只输出文字、忘记调用 score_answer
+        yield AgentEvent(type="token", text="谢谢你的回答")
+        yield AgentEvent(type="done", data={"iterations": 1, "content": "谢谢你的回答"})
+
+    monkeypatch.setattr(interview_service, "run_agent", _fake_run_agent(lazy_handler))
+
+    calls = []
+
+    async def fake_score_answer(args, ctx):
+        calls.append(args)
+        rec = {
+            "question": args["question"],
+            "answer": args["answer"],
+            "score": 70,
+            "strengths": [],
+            "weaknesses": [],
+            "feedback": "自动补评",
+        }
+        ctx.scores.append(rec)
+        return rec
+
+    monkeypatch.setattr(interview_service, "score_answer", fake_score_answer)
+
+    asyncio.run(_collect(stream_turn(db_session, interview.id, "这是我的回答")))
+
+    assert len(calls) == 1 and calls[0]["answer"] == "这是我的回答"
+    assert "自我介绍" in calls[0]["question"]  # 取的是面试官刚才说的话
+    evals = interview_service.list_evaluations(db_session, interview.id)
+    assert len(evals) == 1 and evals[0].score == 70 and evals[0].answer == "这是我的回答"
+    last_msg = interview_service.list_messages(db_session, interview.id)[-1]
+    assert any(t.get("id") == "auto_score" for t in (last_msg.trace or []))
+
+
+def test_closing_message_is_not_auto_scored(db_session, monkeypatch):
+    resume, jd = _seed(db_session)
+    monkeypatch.setattr(interview_service, "run_agent", _fake_run_agent(OPENING_HANDLER))
+    interview, _ = asyncio.run(create_interview(db_session, resume.id, jd.id))
+
+    async def closing_handler(messages, ctx):
+        yield AgentEvent(type="token", text="好的，面试到此结束")
+        yield AgentEvent(type="done", data={"iterations": 1, "content": "好的，面试到此结束"})
+
+    monkeypatch.setattr(interview_service, "run_agent", _fake_run_agent(closing_handler))
+
+    called = []
+
+    async def fake_score_answer(args, ctx):  # pragma: no cover - 不应被调用
+        called.append(args)
+        raise AssertionError("结束面试不应触发打分")
+
+    monkeypatch.setattr(interview_service, "score_answer", fake_score_answer)
+
+    asyncio.run(_collect(stream_turn(db_session, interview.id, "结束面试")))
+    assert called == []
+    assert interview_service.list_evaluations(db_session, interview.id) == []
