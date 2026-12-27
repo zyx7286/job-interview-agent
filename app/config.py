@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     debug: bool = True
     database_url: str = "sqlite:///./job_agent.db"
 
+    # RAG / 面试题库
+    embedding_model: str = "BAAI/bge-small-zh-v1.5"
+    embedding_device: str = "auto"  # auto | cpu | cuda
+    chroma_dir: str = "data/chroma"
+    question_bank_path: str = "testdata/question_bank.jsonl"
+
     @property
     def llm_configured(self) -> bool:
         """Key 是否已真实填写（占位符或空值都视为未配置）。"""

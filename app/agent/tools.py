@@ -130,6 +130,26 @@ def tool_schemas() -> list[dict[str, Any]]:
                 },
             },
         },
+        {
+            "type": "function",
+            "function": {
+                "name": "search_questions",
+                "description": "从面试题库中检索与主题相关的题目、评分要点和参考答案。出题和调用 score_answer 打分前，应先检索相关题目；把返回的 key_points 作为评分要点 criteria，参考 answer_outline 判断回答质量。",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "query": {"type": "string", "description": "检索内容，例如 'Redis 缓存一致性'、'消息队列 幂等'"},
+                        "top_k": {"type": "integer", "description": "返回题目数量，1~5，默认 3"},
+                        "job_tags": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "description": "可选：岗位方向标签过滤，例如 ['后端']；不传则不过滤",
+                        },
+                    },
+                    "required": ["query"],
+                },
+            },
+        },
     ]
 
 
@@ -291,12 +311,55 @@ async def save_note(arguments: dict[str, Any], ctx: ToolContext) -> dict[str, An
     return {"saved": True, "note": item, "total_notes": len(ctx.notes)}
 
 
+# ---------- 5. search_questions（题库 RAG 检索） ----------
+async def search_questions(arguments: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    query = str(arguments.get("query") or "").strip()
+    if not query:
+        raise ToolError("search_questions 缺少 query 参数")
+    try:
+        top_k = int(arguments.get("top_k", 3))
+    except (TypeError, ValueError) as e:
+        raise ToolError("top_k 必须是整数") from e
+    top_k = max(1, min(5, top_k))
+
+    job_tags = arguments.get("job_tags")
+    if job_tags is not None:
+        if not isinstance(job_tags, list) or not all(isinstance(t, str) for t in job_tags):
+            raise ToolError("job_tags 必须是字符串数组")
+        job_tags = [t.strip() for t in job_tags if t.strip()] or None
+
+    try:
+        from app.rag.pipeline import get_retriever
+
+        retriever = get_retriever()
+    except Exception as e:
+        raise ToolError(f"题库检索器不可用：{e}") from e
+
+    results = retriever.search(query, top_k=top_k, job_tags=job_tags)
+    return {
+        "query": query,
+        "results": [
+            {
+                "id": r["id"],
+                "question": r.get("question", ""),
+                "category": r.get("category", ""),
+                "difficulty": r.get("difficulty", ""),
+                "key_points": r.get("key_points", []),
+                "answer_outline": r.get("answer_outline", ""),
+                "score": r.get("score", 0.0),
+            }
+            for r in results
+        ],
+    }
+
+
 # ---------- 统一执行入口 ----------
 _TOOL_FUNCS = {
     "search_text": search_text,
     "get_resume_section": get_resume_section,
     "score_answer": score_answer,
     "save_note": save_note,
+    "search_questions": search_questions,
 }
 
 

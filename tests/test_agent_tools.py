@@ -63,7 +63,7 @@ class FakeProvider:
 def test_tool_schemas():
     schemas = tool_schemas()
     names = {s["function"]["name"] for s in schemas}
-    assert names == {"search_text", "get_resume_section", "score_answer", "save_note"}
+    assert names == {"search_text", "get_resume_section", "score_answer", "save_note", "search_questions"}
     for s in schemas:
         assert s["type"] == "function"
         fn = s["function"]

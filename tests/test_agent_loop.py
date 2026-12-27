@@ -60,7 +60,7 @@ def test_direct_answer_without_tools():
     assert len(provider.calls) == 1
     # 第一次调用时就把工具 schema 传给了模型
     tool_names = {t["function"]["name"] for t in provider.calls[0]["tools"]}
-    assert {"search_text", "get_resume_section", "score_answer", "save_note"} <= tool_names
+    assert {"search_text", "get_resume_section", "score_answer", "save_note", "search_questions"} <= tool_names
 
 
 def test_tool_call_then_final_answer():
