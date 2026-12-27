@@ -21,11 +21,11 @@ class _FakeCompletions:
         )
 
 
-def _provider(base_url, disable_thinking=True):
+def _provider(base_url, disable_thinking=True, model="glm-4.7-flash"):
     p = OpenAICompatibleProvider(
         api_key="test-key",
         base_url=base_url,
-        model="test-model",
+        model=model,
         disable_thinking=disable_thinking,
     )
     fake = _FakeCompletions()
@@ -45,7 +45,13 @@ def test_zhipu_can_keep_thinking_enabled():
     assert "extra_body" not in fake.last_params
 
 
+def test_zhipu_old_model_does_not_get_thinking_param():
+    p, fake = _provider("https://open.bigmodel.cn/api/paas/v4", model="glm-4-flash-250414")
+    asyncio.run(p.complete([{"role": "user", "content": "hi"}]))
+    assert "extra_body" not in fake.last_params
+
+
 def test_deepseek_does_not_send_thinking_param():
-    p, fake = _provider("https://api.deepseek.com")
+    p, fake = _provider("https://api.deepseek.com", model="deepseek-chat")
     asyncio.run(p.complete([{"role": "user", "content": "hi"}]))
     assert "extra_body" not in fake.last_params

@@ -82,8 +82,14 @@ class OpenAICompatibleProvider:
         )
 
     def _extra_body(self) -> dict[str, Any] | None:
-        """智谱模型：关闭思考模式，减少 token 消耗和响应时间，降低触发限流的概率。"""
-        if self._is_zhipu and self._disable_thinking:
+        """智谱较新模型：关闭思考模式，减少 token 消耗和响应时间，降低触发限流的概率。
+
+        老模型（如 glm-4-flash-250414）不支持 thinking 参数，不能传。
+        """
+        if not (self._is_zhipu and self._disable_thinking):
+            return None
+        m = self.model.lower()
+        if m.startswith(("glm-4.5", "glm-4.6", "glm-4.7", "glm-5")):
             return {"thinking": {"type": "disabled"}}
         return None
 
