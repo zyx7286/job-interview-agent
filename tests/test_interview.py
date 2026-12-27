@@ -46,7 +46,10 @@ def _fake_run_agent(handler):
 
 
 OPENING_HANDLER = lambda messages, ctx: _aiter(
-    [AgentEvent(type="token", text="你好，先做个自我介绍吧"), AgentEvent(type="done", data={"iterations": 1})]
+    [
+        AgentEvent(type="token", text="你好，先做个自我介绍吧"),
+        AgentEvent(type="done", data={"iterations": 1, "content": "你好，先做个自我介绍吧"}),
+    ]
 )
 
 
@@ -88,6 +91,23 @@ def test_create_interview_saves_opening(db_session, monkeypatch):
 
     msgs = interview_service.list_messages(db_session, interview.id)
     assert [(m.role, m.content) for m in msgs] == [("assistant", "你好，先做个自我介绍吧")]
+
+
+def test_create_interview_uses_final_content_only(db_session, monkeypatch):
+    """多轮工具调用时，中间轮的文字不应拼进 first_question。"""
+    resume, jd = _seed(db_session)
+
+    async def multi_iter_handler(messages, ctx):
+        yield AgentEvent(type="token", text="（中间思考文字）")
+        yield AgentEvent(type="tool_call", data={"id": "c1", "name": "save_note", "arguments": {}})
+        yield AgentEvent(type="token", text="请先做个自我介绍。")
+        yield AgentEvent(type="done", data={"iterations": 2, "content": "请先做个自我介绍。"})
+
+    monkeypatch.setattr(interview_service, "run_agent", _fake_run_agent(multi_iter_handler))
+    interview, first_q = asyncio.run(create_interview(db_session, resume.id, jd.id))
+    assert first_q == "请先做个自我介绍。"
+    saved = interview_service.list_messages(db_session, interview.id)
+    assert [m.content for m in saved] == ["请先做个自我介绍。"]
 
 
 def test_create_interview_missing_resume_or_jd(db_session, monkeypatch):
@@ -174,7 +194,7 @@ def test_second_turn_loads_existing_notes_and_history(db_session, monkeypatch):
         idx = len(calls)
         ctx.notes.append({"category": "weakness", "note": f"第{idx}轮薄弱点"})
         yield AgentEvent(type="token", text=f"第{idx}轮回答")
-        yield AgentEvent(type="done", data={"iterations": 1})
+        yield AgentEvent(type="done", data={"iterations": 1, "content": f"第{idx}轮回答"})
 
     monkeypatch.setattr(interview_service, "run_agent", _fake_run_agent(handler))
 

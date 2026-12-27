@@ -164,8 +164,9 @@ async def create_interview(
     error = ""
     try:
         async for ev in run_agent(messages, ctx, provider=provider):
-            if ev.type == "token":
-                content += ev.text
+            if ev.type == "done":
+                # 只取最终回答（最后一轮的输出），避免把中间轮的过渡文字重复拼接
+                content = ev.data.get("content", "")
             elif ev.type == "error":
                 error = ev.data.get("error", "生成开场问题失败")
                 break
@@ -223,12 +224,16 @@ async def stream_turn(
     ] + _history_messages(db, interview_id)
 
     # 3. 跑 ReAct 循环，边跑边产出事件
+    streamed_text = ""
     final_content = ""
     trace: list[dict[str, Any]] = []
     error = ""
     async for ev in run_agent(messages, ctx, provider=provider):
         if ev.type == "token":
-            final_content += ev.text
+            streamed_text += ev.text
+        elif ev.type == "done":
+            # 最终回答取 done 事件里的内容（只含最后一轮输出）
+            final_content = ev.data.get("content", "")
         elif ev.type == "tool_call":
             trace.append({"type": "tool_call", **ev.data})
         elif ev.type == "tool_result":
@@ -243,6 +248,9 @@ async def stream_turn(
         elif ev.type == "error":
             error = ev.data.get("error", "模型调用失败")
         yield ev
+
+    if not final_content:
+        final_content = streamed_text
 
     # 4. 落库：助手回答（含工具轨迹）、本轮笔记与评分
     if final_content.strip() or trace:
