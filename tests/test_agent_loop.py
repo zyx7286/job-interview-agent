@@ -176,7 +176,11 @@ def test_max_iterations_stops_loop():
     assert "最大推理轮数" in events[-1].data["error"]
 
 
-def test_llm_exception_yields_error_event():
+def test_llm_exception_yields_error_event(monkeypatch):
+    import app.agent.loop as loop_mod
+
+    monkeypatch.setattr(loop_mod, "LLM_RETRY_WAITS", (0.0, 0.0))
+
     class BoomProvider:
         async def stream(self, messages, tools=None, **kwargs):
             raise RuntimeError("网络断了")
@@ -186,6 +190,7 @@ def test_llm_exception_yields_error_event():
             raise NotImplementedError
 
     events = asyncio.run(_collect(run_agent([{"role": "user", "content": "x"}], _ctx(), provider=BoomProvider())))
+    assert [e.type for e in events].count("retry") == 2
     assert events[-1].type == "error"
     assert "网络断了" in events[-1].data["error"]
 
@@ -203,6 +208,54 @@ def test_original_messages_not_mutated():
 
 
 # ---------- SSE 序列化 ----------
+def test_retry_on_rate_limit_then_success(monkeypatch):
+    import app.agent.loop as loop_mod
+
+    monkeypatch.setattr(loop_mod, "LLM_RETRY_WAITS", (0.0, 0.0))
+
+    class FlakyProvider:
+        def __init__(self):
+            self.calls = 0
+
+        async def stream(self, messages, tools=None, **kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                raise RuntimeError("Error code: 429 - 速率限制")
+            for ev in _text_events("重试成功"):
+                yield ev
+
+        async def complete(self, messages, tools=None, **kwargs):  # pragma: no cover
+            raise NotImplementedError
+
+    provider = FlakyProvider()
+    events = asyncio.run(_collect(run_agent([{"role": "user", "content": "x"}], _ctx(), provider=provider)))
+    types = [e.type for e in events]
+    assert types[0] == "retry"
+    assert "模型服务繁忙" in events[0].data["message"]
+    assert types[-1] == "done"
+    assert provider.calls == 2
+    assert "".join(e.text for e in events if e.type == "token") == "重试成功"
+
+
+def test_no_retry_after_tokens_started():
+    class PartialFailProvider:
+        def __init__(self):
+            self.calls = 0
+
+        async def stream(self, messages, tools=None, **kwargs):
+            self.calls += 1
+            yield StreamEvent(type="token", text="已经开始输出")
+            raise RuntimeError("连接中断")
+
+        async def complete(self, messages, tools=None, **kwargs):  # pragma: no cover
+            raise NotImplementedError
+
+    provider = PartialFailProvider()
+    events = asyncio.run(_collect(run_agent([{"role": "user", "content": "x"}], _ctx(), provider=provider)))
+    assert events[-1].type == "error"
+    assert provider.calls == 1  # 已经流出了文字就不再重试，避免重复内容
+
+
 def test_to_sse():
     s = to_sse(AgentEvent(type="token", text="你好"))
     assert s.startswith("event: token\ndata: ")

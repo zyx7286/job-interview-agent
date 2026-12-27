@@ -10,7 +10,12 @@ from typing import Any, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
-from app.llm.client import LLMProvider, get_provider
+from app.llm.client import (
+    LLMProvider,
+    friendly_llm_error,
+    get_provider,
+    is_rate_limit_error,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -19,24 +24,11 @@ M = TypeVar("M", bound=BaseModel)
 # 模型返回限流/繁忙（429）时，重试前的等待秒数（依次递增）
 RATE_LIMIT_WAITS = (10.0, 20.0)
 
-
-def _is_rate_limit(exc: Exception) -> bool:
-    if getattr(exc, "status_code", None) == 429:
-        return True
-    return "429" in str(exc)
-
-
-def _is_timeout(exc: Exception) -> bool:
-    name = type(exc).__name__.lower()
-    return "timeout" in name or "timed out" in str(exc).lower()
+_is_rate_limit = is_rate_limit_error
 
 
 def _friendly_call_error(exc: Exception) -> str:
-    if _is_rate_limit(exc):
-        return "模型服务繁忙（访问量过大），请稍后再试"
-    if _is_timeout(exc):
-        return "模型响应超时，请稍后再试"
-    return f"LLM 调用失败：{exc}"
+    return friendly_llm_error(exc)
 
 
 class StructuredParseError(RuntimeError):

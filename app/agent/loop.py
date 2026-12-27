@@ -7,17 +7,26 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator
 
 from app.agent.tools import ToolContext, ToolError, execute_tool, tool_schemas
-from app.llm.client import LLMProvider, ToolCall, get_provider, parse_tool_arguments
+from app.llm.client import (
+    LLMProvider,
+    ToolCall,
+    friendly_llm_error,
+    get_provider,
+    parse_tool_arguments,
+)
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_MAX_ITERATIONS = 6
+# 模型调用失败（限流 / 超时 / 网络）时，重试前的等待秒数
+LLM_RETRY_WAITS = (10.0, 20.0)
 
 
 @dataclass
@@ -81,23 +90,45 @@ async def run_agent(
         content_parts: list[str] = []
         tool_calls: list[ToolCall] = []
 
-        # 1. 思考：调用 LLM（流式）
-        try:
-            async for ev in provider.stream(history, tools=schemas):
-                if ev.type == "token" and ev.text:
-                    content_parts.append(ev.text)
-                    yield AgentEvent(type="token", text=ev.text)
-                elif ev.type == "tool_calls":
-                    tool_calls.extend(ev.tool_calls)
-                elif ev.type == "done":
-                    break
-        except Exception as e:
-            logger.exception("第 %d 轮调用 LLM 失败", iteration)
-            yield AgentEvent(
-                type="error",
-                data={"error": f"调用模型失败：{e}", "iteration": iteration},
-            )
-            return
+        # 1. 思考：调用 LLM（流式）；失败（限流/超时）自动等待重试
+        for attempt in range(len(LLM_RETRY_WAITS) + 1):
+            content_parts = []
+            tool_calls = []
+            started = False
+            try:
+                async for ev in provider.stream(history, tools=schemas):
+                    if ev.type == "token" and ev.text:
+                        started = True
+                        content_parts.append(ev.text)
+                        yield AgentEvent(type="token", text=ev.text)
+                    elif ev.type == "tool_calls":
+                        tool_calls.extend(ev.tool_calls)
+                    elif ev.type == "done":
+                        break
+                break  # 本轮 LLM 调用成功
+            except Exception as e:
+                friendly = friendly_llm_error(e)
+                can_retry = (not started) and attempt < len(LLM_RETRY_WAITS)
+                if can_retry:
+                    wait = LLM_RETRY_WAITS[attempt]
+                    logger.warning(
+                        "第 %d 轮调用 LLM 失败（%s），%.0f 秒后重试",
+                        iteration,
+                        friendly,
+                        wait,
+                    )
+                    yield AgentEvent(
+                        type="retry",
+                        data={"wait_seconds": wait, "message": friendly, "iteration": iteration},
+                    )
+                    await asyncio.sleep(wait)
+                    continue
+                logger.exception("第 %d 轮调用 LLM 失败", iteration)
+                yield AgentEvent(
+                    type="error",
+                    data={"error": friendly, "iteration": iteration},
+                )
+                return
 
         content = "".join(content_parts)
 

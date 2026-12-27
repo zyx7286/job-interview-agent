@@ -163,7 +163,8 @@ async def create_interview(
     content = ""
     error = ""
     try:
-        async for ev in run_agent(messages, ctx, provider=provider):
+        # 开场白不需要查简历、打分、记笔记，禁用工具，一次模型调用即可
+        async for ev in run_agent(messages, ctx, provider=provider, tools=[]):
             if ev.type == "done":
                 # 只取最终回答（最后一轮的输出），避免把中间轮的过渡文字重复拼接
                 content = ev.data.get("content", "")

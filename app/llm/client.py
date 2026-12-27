@@ -214,6 +214,28 @@ def get_provider() -> LLMProvider:
     return _provider
 
 
+def is_rate_limit_error(exc: Exception) -> bool:
+    """判断异常是否属于限流 / 访问量过大（429）。"""
+    if getattr(exc, "status_code", None) == 429:
+        return True
+    text = str(exc)
+    return "429" in text or "速率限制" in text or "访问量过大" in text
+
+
+def is_timeout_error(exc: Exception) -> bool:
+    name = type(exc).__name__.lower()
+    return "timeout" in name or "timed out" in str(exc).lower()
+
+
+def friendly_llm_error(exc: Exception) -> str:
+    """把底层异常转成给用户看的中文提示。"""
+    if is_rate_limit_error(exc):
+        return "模型服务繁忙（访问量过大），请稍后再试"
+    if is_timeout_error(exc):
+        return "模型响应超时，请稍后再试"
+    return f"LLM 调用失败：{exc}"
+
+
 def parse_tool_arguments(raw: str) -> dict[str, Any]:
     """安全解析工具参数：解析失败返回空字典，由调用方决定如何处理。"""
     try:
