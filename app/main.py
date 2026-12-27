@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.api import docs, jds, match, resumes
+from app.api import docs, interviews, jds, match, resumes
 from app.api.errors import register_error_handlers
 from app.config import settings
 from app.db.session import init_db
@@ -30,6 +30,7 @@ TAGS_METADATA = [
     {"name": "简历", "description": "简历上传、解析与查询"},
     {"name": "岗位 JD", "description": "岗位 JD 解析与查询"},
     {"name": "匹配分析", "description": "简历与岗位的匹配度分析"},
+    {"name": "模拟面试", "description": "面试会话、流式对话与评分"},
 ]
 
 
@@ -77,6 +78,7 @@ app.include_router(docs.router)  # 中文接口文档页 /docs
 app.include_router(resumes.router)
 app.include_router(jds.router)
 app.include_router(match.router)
+app.include_router(interviews.router)
 
 
 @app.get("/api/health", summary="健康检查", tags=["默认"])

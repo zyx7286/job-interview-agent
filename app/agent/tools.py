@@ -270,7 +270,7 @@ async def score_answer(arguments: dict[str, Any], ctx: ToolContext) -> dict[str,
     except StructuredParseError as e:
         raise ToolError(f"回答评分失败：{e}") from e
 
-    record = {"question": question, **result.model_dump()}
+    record = {"question": question, "answer": answer, **result.model_dump()}
     ctx.scores.append(record)
     return record
 
