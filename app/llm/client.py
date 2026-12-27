@@ -233,6 +233,24 @@ def is_timeout_error(exc: Exception) -> bool:
     return "timeout" in name or "timed out" in str(exc).lower()
 
 
+def is_retryable_error(exc: Exception) -> bool:
+    """判断异常是否值得重试：限流、超时、连接类错误才重试；
+    401/403/400 这类参数或鉴权错误重试没有意义，应立即报错。"""
+    if is_rate_limit_error(exc) or is_timeout_error(exc):
+        return True
+    name = type(exc).__name__.lower()
+    text = str(exc).lower()
+    return (
+        "connection" in name
+        or "connect" in text
+        or "network" in text
+        or "remoteprotocol" in name
+        or "网络" in text
+        or "连接" in text
+        or "超时" in text
+    )
+
+
 def friendly_llm_error(exc: Exception) -> str:
     """把底层异常转成给用户看的中文提示。"""
     if is_rate_limit_error(exc):

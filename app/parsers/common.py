@@ -15,6 +15,7 @@ from app.llm.client import (
     friendly_llm_error,
     get_provider,
     is_rate_limit_error,
+    is_retryable_error,
 )
 
 logger = logging.getLogger(__name__)
@@ -83,14 +84,17 @@ async def parse_with_llm(
                 attempt + 1,
                 _friendly_call_error(e),
             )
-            if attempt < max_retries:
-                # 限流时等久一点再试；其他异常短暂等待
+            if attempt < max_retries and is_retryable_error(e):
+                # 限流时等久一点再试；其他可重试异常短暂等待
                 wait = (
                     RATE_LIMIT_WAITS[min(attempt, len(RATE_LIMIT_WAITS) - 1)]
                     if _is_rate_limit(e)
                     else 0.5 * (attempt + 1)
                 )
                 await asyncio.sleep(wait)
+                continue
+            if not is_retryable_error(e):
+                break  # 不可重试的错误（如鉴权失败），立即报错
             continue
 
         try:

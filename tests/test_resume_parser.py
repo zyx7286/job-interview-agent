@@ -176,3 +176,20 @@ def test_parse_resume_tolerates_missing_fields():
     assert result.basic.name == "李四"
     assert result.projects == []
     assert result.skills == []
+
+
+def test_non_retryable_llm_error_is_not_retried(monkeypatch):
+    import app.parsers.common as common
+
+    class AuthError(Exception):
+        status_code = 401
+
+    class BadKeyProvider(FakeProvider):
+        async def complete(self, messages, tools=None, **kwargs):
+            self.calls += 1
+            raise AuthError("Error code: 401 - Invalid API key")
+
+    provider = BadKeyProvider([])
+    with pytest.raises(ResumeParseError):
+        asyncio.run(parse_resume("简历文本", provider=provider, max_retries=3))
+    assert provider.calls == 1  # 鉴权错误不重试

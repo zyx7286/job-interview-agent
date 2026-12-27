@@ -19,6 +19,7 @@ from app.llm.client import (
     ToolCall,
     friendly_llm_error,
     get_provider,
+    is_retryable_error,
     parse_tool_arguments,
 )
 
@@ -108,7 +109,11 @@ async def run_agent(
                 break  # 本轮 LLM 调用成功
             except Exception as e:
                 friendly = friendly_llm_error(e)
-                can_retry = (not started) and attempt < len(LLM_RETRY_WAITS)
+                can_retry = (
+                    (not started)
+                    and attempt < len(LLM_RETRY_WAITS)
+                    and is_retryable_error(e)
+                )
                 if can_retry:
                     wait = LLM_RETRY_WAITS[attempt]
                     logger.warning(

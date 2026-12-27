@@ -40,6 +40,10 @@ class InterviewError(RuntimeError):
     """面试会话创建/对话失败。"""
 
 
+# 传给模型的历史消息上限（最近 N 条）
+MAX_HISTORY_MESSAGES = 40
+
+
 # ---------- 查询 ----------
 def get_interview(db: Session, interview_id: int) -> Interview | None:
     return db.get(Interview, interview_id)
@@ -111,12 +115,15 @@ def _last_assistant_content(db: Session, interview_id: int) -> str:
 
 
 def _history_messages(db: Session, interview_id: int) -> list[dict[str, Any]]:
-    """把已持久化的 user/assistant 消息转成 LLM 对话历史（只取有文字的）。"""
+    """把已持久化的 user/assistant 消息转成 LLM 对话历史（只取有文字的）。
+
+    只保留最近 MAX_HISTORY_MESSAGES 条，避免长面试把上下文撑爆。
+    """
     out: list[dict[str, Any]] = []
     for m in list_messages(db, interview_id):
         if m.role in ("user", "assistant") and m.content.strip():
             out.append({"role": m.role, "content": m.content})
-    return out
+    return out[-MAX_HISTORY_MESSAGES:]
 
 
 def _persist_turn_side_effects(

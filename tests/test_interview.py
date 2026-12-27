@@ -465,3 +465,24 @@ def test_closing_message_is_not_auto_scored(db_session, monkeypatch):
     asyncio.run(_collect(stream_turn(db_session, interview.id, "结束面试")))
     assert called == []
     assert interview_service.list_evaluations(db_session, interview.id) == []
+
+
+# ---------- 历史消息截断 ----------
+def test_history_messages_are_capped(db_session):
+    resume, jd = _seed(db_session)
+    interview = Interview(resume_id=resume.id, jd_id=jd.id)
+    db_session.add(interview)
+    db_session.commit()
+    for i in range(60):
+        db_session.add(
+            InterviewMessage(
+                interview_id=interview.id,
+                role="user" if i % 2 == 0 else "assistant",
+                content=f"消息{i}",
+            )
+        )
+    db_session.commit()
+    history = interview_service._history_messages(db_session, interview.id)
+    assert len(history) == interview_service.MAX_HISTORY_MESSAGES == 40
+    assert history[-1]["content"] == "消息59"
+    assert history[0]["content"] == "消息20"

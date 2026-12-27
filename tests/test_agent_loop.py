@@ -266,3 +266,30 @@ def test_to_sse():
     s2 = to_sse(AgentEvent(type="tool_call", data={"id": "c1", "name": "search_text", "arguments": {"query": "x"}}))
     assert "event: tool_call" in s2
     assert json.loads(s2.split("data: ", 1)[1].strip())["name"] == "search_text"
+
+
+def test_non_retryable_error_fails_fast(monkeypatch):
+    """401 鉴权失败这类错误重试没有意义，应立即报错而不是等待 30 秒。"""
+    import app.agent.loop as loop_mod
+
+    monkeypatch.setattr(loop_mod, "LLM_RETRY_WAITS", (10.0, 20.0))  # 若误重试，测试会明显变慢/事件数不对
+
+    class AuthError(Exception):
+        status_code = 401
+
+    class BadKeyProvider:
+        def __init__(self):
+            self.calls = 0
+
+        async def stream(self, messages, tools=None, **kwargs):
+            self.calls += 1
+            raise AuthError("Error code: 401 - Invalid API key")
+            yield  # pragma: no cover
+
+        async def complete(self, messages, tools=None, **kwargs):  # pragma: no cover
+            raise NotImplementedError
+
+    provider = BadKeyProvider()
+    events = asyncio.run(_collect(run_agent([{"role": "user", "content": "x"}], _ctx(), provider=provider)))
+    assert provider.calls == 1
+    assert [e.type for e in events] == ["error"]
