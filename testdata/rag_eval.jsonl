@@ -1,0 +1,20 @@
+{"query": "Redis 缓存和数据库数据不一致怎么处理", "expected_ids": ["redis_001"]}
+{"query": "缓存穿透、击穿、雪崩的区别和解决方法", "expected_ids": ["redis_002"]}
+{"query": "MySQL 索引底层为什么用 B+ 树", "expected_ids": ["mysql_001"]}
+{"query": "MySQL 事务隔离级别有哪些，脏读幻读是什么", "expected_ids": ["mysql_002", "mysql_008"]}
+{"query": "InnoDB 多版本并发控制 MVCC 是怎么实现的", "expected_ids": ["mysql_003"]}
+{"query": "SQL 查询不走索引的常见原因", "expected_ids": ["mysql_004"]}
+{"query": "消息队列怎么保证消息不丢", "expected_ids": ["mq_001", "mq_007"]}
+{"query": "消息重复消费怎么办，消费端怎么保证幂等", "expected_ids": ["mq_003", "framework_006"]}
+{"query": "线程池的核心参数有哪些，任务提交后怎么执行", "expected_ids": ["java_006"]}
+{"query": "volatile 能保证可见性吗，能保证原子性吗", "expected_ids": ["java_008"]}
+{"query": "ThreadLocal 为什么会内存泄漏", "expected_ids": ["java_009"]}
+{"query": "Python 的 GIL 对多线程和多进程有什么影响", "expected_ids": ["python_001", "python_008"]}
+{"query": "Python 深拷贝和浅拷贝有什么区别", "expected_ids": ["python_005"]}
+{"query": "async await 协程在 Python 里是怎么工作的", "expected_ids": ["python_007"]}
+{"query": "TCP 四次挥手为什么需要 TIME_WAIT", "expected_ids": ["net_003"]}
+{"query": "浏览器输入网址到页面显示中间发生了什么", "expected_ids": ["net_004", "frontend_001"]}
+{"query": "Redis 分布式锁怎么实现，有哪些坑", "expected_ids": ["redis_006"]}
+{"query": "订单超时未支付自动取消怎么实现", "expected_ids": ["system_design_009", "mq_008"]}
+{"query": "线上接口突然变慢，排查思路是什么", "expected_ids": ["system_design_008"]}
+{"query": "进程线程协程有什么区别", "expected_ids": ["os_001"]}
