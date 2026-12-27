@@ -96,6 +96,8 @@ python -m scripts.eval_rag
 pytest
 ```
 
+> Windows 用户也可以直接双击项目根目录的 `start.bat`（启动服务）或 `start-interview.bat`（启动并打开模拟面试页），保持弹窗不关即可；按 `Ctrl+C` 或关闭窗口停止服务。
+
 启动后访问：
 
 | 地址 | 说明 |
