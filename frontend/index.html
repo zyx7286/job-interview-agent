@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>求职助手 Agent</title>
+<style>
+  :root {
+    --bg: #f5f7fb; --card: #fff; --line: #e4e7ec; --text: #1f2937; --muted: #6b7280;
+    --primary: #2563eb; --primary-weak: #eff6ff; --ok: #16a34a; --ok-weak: #ecfdf5;
+    --warn: #d97706; --warn-weak: #fffbeb; --bad: #dc2626; --bad-weak: #fef2f2;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif; background: var(--bg); color: var(--text); }
+  header { background: #fff; border-bottom: 1px solid var(--line); padding: 16px 28px; display: flex; align-items: baseline; gap: 14px; }
+  header h1 { margin: 0; font-size: 20px; }
+  header span { color: var(--muted); font-size: 13px; }
+  header nav { margin-left: auto; font-size: 13px; }
+  header nav a { color: var(--primary); text-decoration: none; margin-left: 16px; }
+  main { max-width: 1080px; margin: 20px auto 60px; padding: 0 16px; display: grid; gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+  .card h2 { margin: 0 0 12px; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+  .card h2 .step { background: var(--primary); color: #fff; border-radius: 50%; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; }
+  .card h2 .hint { font-size: 12px; color: var(--muted); font-weight: 400; margin-left: auto; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  textarea { width: 100%; min-height: 96px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13px; line-height: 1.6; resize: vertical; font-family: inherit; }
+  input[type=file] { font-size: 13px; }
+  .btn { background: var(--primary); color: #fff; border: none; border-radius: 8px; padding: 8px 16px; font-size: 13px; cursor: pointer; }
+  .btn:hover { opacity: .9; }
+  .btn:disabled { background: #9ca3af; cursor: not-allowed; }
+  .btn-light { background: #fff; color: var(--text); border: 1px solid var(--line); }
+  .btn-danger { background: #fff; color: var(--bad); border: 1px solid #fecaca; padding: 4px 10px; font-size: 12px; }
+  .list { margin-top: 12px; display: grid; gap: 8px; }
+  .item { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; display: flex; align-items: center; gap: 10px; font-size: 13px; cursor: pointer; }
+  .item.selected { border-color: var(--primary); background: var(--primary-weak); }
+  .item .name { font-weight: 600; }
+  .item .meta { color: var(--muted); font-size: 12px; }
+  .item .spacer { flex: 1; }
+  .empty { color: var(--muted); font-size: 13px; }
+  .msg { font-size: 13px; margin-top: 8px; }
+  .msg.err { color: var(--bad); }
+  .msg.ok { color: var(--ok); }
+  .msg.loading { color: var(--warn); }
+  /* 匹配结果 */
+  .score-row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .score-big { font-size: 44px; font-weight: 800; color: var(--primary); line-height: 1; }
+  .score-big small { font-size: 14px; color: var(--muted); font-weight: 400; }
+  .score-sub { font-size: 13px; color: var(--muted); line-height: 1.8; }
+  .summary { margin: 12px 0; font-size: 14px; line-height: 1.8; background: #f9fafb; border-radius: 8px; padding: 10px 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .chip { font-size: 12px; border-radius: 999px; padding: 3px 10px; }
+  .chip.ok { background: var(--ok-weak); color: var(--ok); border: 1px solid #a7f3d0; }
+  .chip.bad { background: var(--bad-weak); color: var(--bad); border: 1px solid #fecaca; }
+  .chip.warn { background: var(--warn-weak); color: var(--warn); border: 1px solid #fde68a; }
+  .block { margin-top: 14px; }
+  .block h3 { font-size: 14px; margin: 0 0 8px; }
+  .point { border-left: 3px solid var(--line); padding: 6px 10px; margin-bottom: 8px; }
+  .point.matched { border-left-color: var(--ok); }
+  .point.gap { border-left-color: var(--bad); }
+  .point.suggestion { border-left-color: var(--primary); }
+  .point .p-title { font-size: 13px; font-weight: 600; }
+  .point .p-evidence { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.6; }
+  .point .p-evidence::before { content: "依据："; color: #9ca3af; }
+  .coverage-line { font-size: 12px; color: var(--muted); margin-top: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>求职助手 Agent</h1>
+  <span>上传简历 + 粘贴岗位 JD → 匹配度分析</span>
+  <nav><a href="/docs">接口文档</a></nav>
+</header>
+
+<main>
+  <!-- 第一步：简历 -->
+  <section class="card">
+    <h2><span class="step">1</span>简历<span class="hint">点击列表中的简历可选中</span></h2>
+    <div class="row">
+      <input type="file" id="resume-file" accept=".txt,.md,.markdown,.pdf">
+      <button class="btn" id="btn-upload">上传并解析简历</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <textarea id="resume-text" placeholder="或者直接粘贴简历文本……"></textarea>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn btn-light" id="btn-resume-text">提交简历文本</button>
+    </div>
+    <div class="msg" id="resume-msg"></div>
+    <div class="list" id="resume-list"></div>
+  </section>
+
+  <!-- 第二步：JD -->
+  <section class="card">
+    <h2><span class="step">2</span>岗位 JD<span class="hint">直接粘贴 JD 原文即可</span></h2>
+    <textarea id="jd-text" placeholder="把岗位 JD 原文粘贴到这里……"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="btn" id="btn-jd">解析并保存 JD</button>
+    </div>
+    <div class="msg" id="jd-msg"></div>
+    <div class="list" id="jd-list"></div>
+  </section>
+
+  <!-- 第三步：匹配分析 -->
+  <section class="card">
+    <h2><span class="step">3</span>匹配分析</h2>
+    <div class="row">
+      <span id="selected-info" class="empty">请先在上方选择一份简历和一个岗位 JD</span>
+      <span class="spacer" style="flex:1"></span>
+      <button class="btn" id="btn-match" disabled>开始匹配分析</button>
+    </div>
+    <div class="msg" id="match-msg"></div>
+    <div id="match-result"></div>
+  </section>
+</main>
+
+<script>
+(function () {
+  const $ = function (id) { return document.getElementById(id); };
+  const state = { resumes: [], jds: [], resumeId: null, jdId: null };
+
+  function el(tag, className, text) {
+    const n = document.createElement(tag);
+    if (className) n.className = className;
+    if (text !== undefined && text !== null) n.textContent = text;
+    return n;
+  }
+
+  function setMsg(id, text, kind) {
+    const n = $(id);
+    n.textContent = text || "";
+    n.className = "msg" + (kind ? " " + kind : "");
+  }
+
+  async function api(path, options) {
+    const resp = await fetch(path, options);
+    let data = null;
+    try { data = await resp.json(); } catch (e) { data = null; }
+    if (!resp.ok) {
+      const detail = data && data.detail ? data.detail : ("请求失败（状态 " + resp.status + "）");
+      throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+    }
+    return data;
+  }
+
+  // ---------- 简历 ----------
+  async function loadResumes() {
+    try {
+      state.resumes = await api("/api/resumes");
+    } catch (e) {
+      setMsg("resume-msg", "加载简历列表失败：" + e.message, "err");
+      return;
+    }
+    renderResumes();
+  }
+
+  function renderResumes() {
+    const box = $("resume-list");
+    box.textContent = "";
+    // 保持选中项有效
+    if (state.resumeId && !state.resumes.some(function (r) { return r.id === state.resumeId; })) state.resumeId = null;
+    if (!state.resumes.length) {
+      box.appendChild(el("div", "empty", "还没有简历，先上传一份吧"));
+    }
+    state.resumes.forEach(function (r) {
+      const item = el("div", "item" + (r.id === state.resumeId ? " selected" : ""));
+      item.appendChild(el("span", "name", "简历 #" + r.id + "　" + (r.candidate_name || "未识别姓名")));
+      item.appendChild(el("span", "meta", r.filename));
+      item.appendChild(el("span", "spacer"));
+      const del = el("button", "btn btn-danger", "删除");
+      del.addEventListener("click", async function (ev) {
+        ev.stopPropagation();
+        if (!confirm("确定删除简历 #" + r.id + " 吗？")) return;
+        try {
+          await api("/api/resumes/" + r.id, { method: "DELETE" });
+          if (state.resumeId === r.id) state.resumeId = null;
+          await loadResumes();
+          updateSelected();
+        } catch (e) { setMsg("resume-msg", "删除失败：" + e.message, "err"); }
+      });
+      item.appendChild(del);
+      item.addEventListener("click", function () {
+        state.resumeId = r.id;
+        renderResumes();
+        updateSelected();
+      });
+      box.appendChild(item);
+    });
+  }
+
+  $("btn-upload").addEventListener("click", async function () {
+    const input = $("resume-file");
+    if (!input.files.length) { setMsg("resume-msg", "请先选择一个简历文件（.txt / .md / .pdf）", "err"); return; }
+    const btn = this;
+    btn.disabled = true;
+    setMsg("resume-msg", "正在解析简历，请稍候……", "loading");
+    try {
+      const fd = new FormData();
+      fd.append("file", input.files[0]);
+      const data = await api("/api/resumes/upload", { method: "POST", body: fd });
+      state.resumeId = data.id;
+      input.value = "";
+      setMsg("resume-msg", "上传并解析成功：简历 #" + data.id + "（" + (data.candidate_name || "未识别姓名") + "）", "ok");
+      await loadResumes();
+      updateSelected();
+    } catch (e) {
+      setMsg("resume-msg", "上传失败：" + e.message, "err");
+    } finally { btn.disabled = false; }
+  });
+
+  $("btn-resume-text").addEventListener("click", async function () {
+    const text = $("resume-text").value.trim();
+    if (!text) { setMsg("resume-msg", "请先粘贴简历文本", "err"); return; }
+    const btn = this;
+    btn.disabled = true;
+    setMsg("resume-msg", "正在解析简历，请稍候……", "loading");
+    try {
+      const data = await api("/api/resumes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: text, filename: "(粘贴文本)" })
+      });
+      state.resumeId = data.id;
+      $("resume-text").value = "";
+      setMsg("resume-msg", "提交成功：简历 #" + data.id + "（" + (data.candidate_name || "未识别姓名") + "）", "ok");
+      await loadResumes();
+      updateSelected();
+    } catch (e) {
+      setMsg("resume-msg", "提交失败：" + e.message, "err");
+    } finally { btn.disabled = false; }
+  });
+
+  // ---------- JD ----------
+  async function loadJds() {
+    try {
+      state.jds = await api("/api/jds");
+    } catch (e) {
+      setMsg("jd-msg", "加载 JD 列表失败：" + e.message, "err");
+      return;
+    }
+    renderJds();
+  }
+
+  function renderJds() {
+    const box = $("jd-list");
+    box.textContent = "";
+    if (state.jdId && !state.jds.some(function (j) { return j.id === state.jdId; })) state.jdId = null;
+    if (!state.jds.length) box.appendChild(el("div", "empty", "还没有 JD，先粘贴一个吧"));
+    state.jds.forEach(function (j) {
+      const item = el("div", "item" + (j.id === state.jdId ? " selected" : ""));
+      item.appendChild(el("span", "name", "JD #" + j.id + "　" + (j.title || "未命名岗位")));
+      item.appendChild(el("span", "spacer"));
+      const del = el("button", "btn btn-danger", "删除");
+      del.addEventListener("click", async function (ev) {
+        ev.stopPropagation();
+        if (!confirm("确定删除 JD #" + j.id + " 吗？")) return;
+        try {
+          await api("/api/jds/" + j.id, { method: "DELETE" });
+          if (state.jdId === j.id) state.jdId = null;
+          await loadJds();
+          updateSelected();
+        } catch (e) { setMsg("jd-msg", "删除失败：" + e.message, "err"); }
+      });
+      item.appendChild(del);
+      item.addEventListener("click", function () {
+        state.jdId = j.id;
+        renderJds();
+        updateSelected();
+      });
+      box.appendChild(item);
+    });
+  }
+
+  $("btn-jd").addEventListener("click", async function () {
+    const text = $("jd-text").value.trim();
+    if (!text) { setMsg("jd-msg", "请先粘贴 JD 原文", "err"); return; }
+    const btn = this;
+    btn.disabled = true;
+    setMsg("jd-msg", "正在解析 JD，请稍候……", "loading");
+    try {
+      const data = await api("/api/jds/raw", {
+        method: "POST",
+        headers: { "Content-Type": "text/plain; charset=utf-8" },
+        body: text
+      });
+      state.jdId = data.id;
+      $("jd-text").value = "";
+      setMsg("jd-msg", "解析成功：JD #" + data.id + "（" + data.title + "）", "ok");
+      await loadJds();
+      updateSelected();
+    } catch (e) {
+      setMsg("jd-msg", "解析失败：" + e.message, "err");
+    } finally { btn.disabled = false; }
+  });
+
+  // ---------- 匹配分析 ----------
+  function findResume(id) { return state.resumes.find(function (r) { return r.id === id; }); }
+  function findJd(id) { return state.jds.find(function (j) { return j.id === id; }); }
+
+  function updateSelected() {
+    const r = findResume(state.resumeId);
+    const j = findJd(state.jdId);
+    const info = $("selected-info");
+    if (r && j) {
+      info.className = "msg ok";
+      info.textContent = "已选择：简历 #" + r.id + "（" + (r.candidate_name || "未识别姓名") + "） × JD #" + j.id + "（" + (j.title || "未命名岗位") + "）";
+      $("btn-match").disabled = false;
+    } else {
+      info.className = "empty";
+      info.textContent = "请先在上方选择一份简历和一个岗位 JD";
+      $("btn-match").disabled = true;
+    }
+  }
+
+  $("btn-match").addEventListener("click", async function () {
+    const btn = this;
+    btn.disabled = true;
+    $("match-result").textContent = "";
+    setMsg("match-msg", "正在分析匹配度，模型可能需要几十秒，请耐心等待……", "loading");
+    try {
+      const data = await api("/api/match", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resume_id: state.resumeId, jd_id: state.jdId })
+      });
+      setMsg("match-msg", "分析完成", "ok");
+      renderMatch(data);
+    } catch (e) {
+      setMsg("match-msg", "分析失败：" + e.message, "err");
+    } finally { btn.disabled = false; }
+  });
+
+  function renderMatch(data) {
+    const box = $("match-result");
+    box.textContent = "";
+
+    // 分数
+    const scoreRow = el("div", "score-row");
+    scoreRow.appendChild(el("div", "score-big", String(data.final_score))).appendChild(el("small", null, " 分"));
+    const sub = el("div", "score-sub");
+    sub.appendChild(el("div", null, "综合得分 = 规则分 " + data.rule_score + " × 40% + 模型分 " + data.llm_score + " × 60%"));
+    sub.appendChild(el("div", null, "规则分 = 必备技能覆盖率 " + Math.round(data.coverage.required_coverage * 100) + "%"));
+    scoreRow.appendChild(sub);
+    box.appendChild(scoreRow);
+
+    // 总结
+    box.appendChild(el("div", "summary", data.summary || "（无总体评价）"));
+
+    // 技能覆盖
+    const cov = data.coverage;
+    const covBlock = el("div", "block");
+    covBlock.appendChild(el("h3", null, "技能覆盖"));
+    const reqChips = el("div", "chips");
+    reqChips.appendChild(el("span", "chip ok", "必备技能 " + cov.required_matched.length + "/" + cov.required_total));
+    cov.required_matched.forEach(function (s) { reqChips.appendChild(el("span", "chip ok", s)); });
+    cov.required_missing.forEach(function (s) { reqChips.appendChild(el("span", "chip bad", "缺 " + s)); });
+    covBlock.appendChild(reqChips);
+    if (cov.preferred_total > 0) {
+      const prefChips = el("div", "chips");
+      prefChips.appendChild(el("span", "chip warn", "加分技能 " + cov.preferred_matched.length + "/" + cov.preferred_total));
+      cov.preferred_matched.forEach(function (s) { prefChips.appendChild(el("span", "chip ok", s)); });
+      cov.preferred_missing.forEach(function (s) { prefChips.appendChild(el("span", "chip warn", "缺 " + s)); });
+      covBlock.appendChild(prefChips);
+    }
+    box.appendChild(covBlock);
+
+    // 匹配点 / 缺口 / 建议
+    function renderPoints(title, list, cls, getTitle, getEvidence) {
+      if (!list || !list.length) return;
+      const b = el("div", "block");
+      b.appendChild(el("h3", null, title + "（" + list.length + "）"));
+      list.forEach(function (p) {
+        const item = el("div", "point " + cls);
+        item.appendChild(el("div", "p-title", getTitle(p)));
+        const ev = getEvidence(p);
+        if (ev) item.appendChild(el("div", "p-evidence", ev));
+        b.appendChild(item);
+      });
+      box.appendChild(b);
+    }
+
+    renderPoints("匹配点", data.matched, "matched",
+      function (p) { return p.point; }, function (p) { return p.evidence; });
+    renderPoints("缺口", data.gaps, "gap",
+      function (p) { return p.point; }, function (p) { return p.evidence; });
+    renderPoints("改写建议", data.suggestions, "suggestion",
+      function (p) { return "【" + p.target + "】" + p.suggestion; }, function (p) { return p.evidence; });
+  }
+
+  // ---------- 初始化 ----------
+  loadResumes();
+  loadJds();
+  updateSelected();
+})();
+</script>
+</body>
+</html>
