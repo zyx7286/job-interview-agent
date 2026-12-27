@@ -1,1 +1,0 @@
-invalid type: string "{\"id\": \"data_005\", \"category\": \"数据开发\", \"job_tags\": [\"数据\", \"校招\"], \"difficulty\": \"medium\", \"question\": \"SQL 怎么求连续登录 N 天的用户？\", \"key_points\": [\"去重日期\", \"日期减去 row_number 得到分组标记\", \"按用户和分组计数 >= N\", \"连续登录问题的通用套路\"], \"answer_outline\": \"der by\", \"

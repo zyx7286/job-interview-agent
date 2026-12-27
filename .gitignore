@@ -24,3 +24,6 @@ dist/
 
 # 真实个人数据（测试请用假简历）
 testdata/private/
+
+# 本地生成的向量库 / 数据目录
+data/
