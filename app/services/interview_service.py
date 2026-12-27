@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from typing import Any, AsyncIterator
 
@@ -24,7 +25,13 @@ from app.db.models import (
     Resume,
 )
 from app.llm.client import LLMProvider
-from app.schemas import JobRequirements, ResumeData
+from app.parsers.common import StructuredParseError, parse_with_llm
+from app.schemas import (
+    InterviewReport,
+    InterviewReportLlm,
+    JobRequirements,
+    ResumeData,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -268,3 +275,91 @@ async def stream_turn(
 
     if error:
         logger.warning("面试 %s 本轮以错误结束：%s", interview_id, error)
+
+
+# ---------- 面试报告 ----------
+_REPORT_SYSTEM_PROMPT = """你是一名资深面试评估专家。请根据一场模拟面试的各轮评分记录和笔记，写一份中文面试报告，输出一个 JSON 对象。
+
+要求：
+1. 只输出一个合法的 JSON 对象，不要输出任何解释、Markdown 代码块或多余文字。
+2. 严格遵循给定的 JSON Schema，字段缺失时用空字符串 "" 或空数组 []。
+3. 只能基于给出的评分记录和笔记总结，不要编造没有发生过的问答。
+4. readiness 只能从「准备充分」「基本可以」「还需加强」三个词中选一个；通常平均分 80 以上为准备充分，60~79 为基本可以，60 以下为还需加强，可结合具体表现调整。
+5. overall_comment 写 2~4 句总体评价，点出最突出的优点和最需要改进的地方。
+6. strengths 和 weaknesses 各 3~5 条，要具体（例如"RabbitMQ 异步扣库存的幂等设计没讲清楚"），不要空泛。
+7. action_plan 给 3~5 条按优先级排序、可直接执行的改进建议。
+8. 全部使用简体中文。"""
+
+
+async def build_report(
+    db: Session,
+    interview_id: int,
+    provider: LLMProvider | None = None,
+    max_retries: int = 2,
+) -> InterviewReport:
+    """汇总一场面试的各轮评分与笔记，生成面试报告。"""
+    interview = db.get(Interview, interview_id)
+    if interview is None:
+        raise InterviewError("面试会话不存在")
+
+    evaluations = list_evaluations(db, interview_id)
+    if not evaluations:
+        raise InterviewError("还没有回答评分记录，请先进行至少一轮面试问答")
+
+    notes = list_notes(db, interview_id)
+    resume = db.get(Resume, interview.resume_id)
+    jd = db.get(JobDescription, interview.jd_id)
+
+    round_scores = [int(e.score) for e in evaluations]
+    overall_score = round(sum(round_scores) / len(round_scores))
+
+    material = {
+        "岗位": (jd.requirements.get("title") if jd and jd.requirements else "") or (jd.title if jd else ""),
+        "岗位必备技能": (jd.requirements.get("skills_required") if jd and jd.requirements else []) or [],
+        "候选人": ((resume.structured.get("basic") or {}).get("name") if resume and resume.structured else "") or "",
+        "各轮评分": [
+            {
+                "问题": e.question,
+                "回答": e.answer,
+                "得分": e.score,
+                "亮点": e.strengths or [],
+                "不足": e.weaknesses or [],
+                "点评": e.feedback,
+            }
+            for e in evaluations
+        ],
+        "面试笔记": [{"类别": n.category, "内容": n.note} for n in notes],
+        "平均分": overall_score,
+    }
+
+    try:
+        llm_out: InterviewReportLlm = await parse_with_llm(
+            json.dumps(material, ensure_ascii=False),
+            system_prompt=_REPORT_SYSTEM_PROMPT,
+            schema_cls=InterviewReportLlm,
+            provider=provider,
+            max_retries=max_retries,
+            content_label="面试记录",
+        )
+    except StructuredParseError as e:
+        raise InterviewError(f"生成面试报告失败：{e}") from e
+
+    allowed = ("准备充分", "基本可以", "还需加强")
+    readiness = llm_out.readiness.strip()
+    if readiness not in allowed:
+        readiness = "准备充分" if overall_score >= 80 else ("基本可以" if overall_score >= 60 else "还需加强")
+
+    return InterviewReport(
+        interview_id=interview.id,
+        resume_id=interview.resume_id,
+        jd_id=interview.jd_id,
+        status=interview.status,
+        overall_score=overall_score,
+        evaluation_count=len(evaluations),
+        round_scores=round_scores,
+        readiness=readiness,
+        overall_comment=llm_out.overall_comment,
+        strengths=llm_out.strengths,
+        weaknesses=llm_out.weaknesses,
+        action_plan=llm_out.action_plan,
+    )

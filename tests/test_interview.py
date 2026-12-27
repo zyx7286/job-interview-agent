@@ -297,3 +297,106 @@ def test_interview_api_errors(db_session, client, monkeypatch):
     interview = client.post("/api/interviews", json={"resume_id": resume.id, "jd_id": jd.id}).json()
     assert client.delete(f"/api/interviews/{interview['id']}").status_code == 200
     assert client.get(f"/api/interviews/{interview['id']}").status_code == 404
+
+
+# ---------- 面试报告 ----------
+def _seed_interview_with_evals(db_session):
+    resume, jd = _seed(db_session)
+    interview = Interview(resume_id=resume.id, jd_id=jd.id, status="active")
+    db_session.add(interview)
+    db_session.commit()
+    db_session.add_all(
+        [
+            Evaluation(interview_id=interview.id, question="Q1", answer="A1", score=78, strengths=["s1"], weaknesses=["w1"], feedback="f1"),
+            Evaluation(interview_id=interview.id, question="Q2", answer="A2", score=85, strengths=["s2"], weaknesses=["w2"], feedback="f2"),
+            InterviewNote(interview_id=interview.id, category="weakness", note="细节不熟"),
+        ]
+    )
+    db_session.commit()
+    return interview
+
+
+def _fake_report_llm(calls, readiness="基本可以"):
+    from app.schemas import InterviewReportLlm
+
+    async def fake_parse_with_llm(text, *, system_prompt, schema_cls, provider=None, max_retries=2, content_label=""):
+        calls.append({"text": text, "schema_cls": schema_cls})
+        return InterviewReportLlm(
+            overall_comment="整体表现不错，细节待加强。",
+            readiness=readiness,
+            strengths=["项目经验贴合"],
+            weaknesses=["量化不足"],
+            action_plan=["补充数据指标"],
+        )
+
+    return fake_parse_with_llm
+
+
+def test_build_report_aggregates_scores(db_session, monkeypatch):
+    interview = _seed_interview_with_evals(db_session)
+    calls = []
+    monkeypatch.setattr(interview_service, "parse_with_llm", _fake_report_llm(calls, "基本可以"))
+
+    report = asyncio.run(interview_service.build_report(db_session, interview.id))
+
+    assert report.overall_score == round((78 + 85) / 2)  # 82
+    assert report.evaluation_count == 2
+    assert report.round_scores == [78, 85]
+    assert report.readiness == "基本可以"
+    assert report.overall_comment == "整体表现不错，细节待加强。"
+    assert report.strengths == ["项目经验贴合"]
+    assert report.action_plan == ["补充数据指标"]
+
+    # 给模型的材料里应包含各轮问答、分数和笔记
+    material = calls[0]["text"]
+    assert "Q1" in material and "A2" in material and "细节不熟" in material and "85" in material
+
+
+def test_build_report_normalizes_invalid_readiness(db_session, monkeypatch):
+    interview = _seed_interview_with_evals(db_session)
+    calls = []
+    monkeypatch.setattr(interview_service, "parse_with_llm", _fake_report_llm(calls, "非常优秀"))  # 不在允许值里
+
+    report = asyncio.run(interview_service.build_report(db_session, interview.id))
+    assert report.readiness == "准备充分"  # 平均分 82 >= 80，兜底归类
+
+
+def test_build_report_requires_evaluations(db_session):
+    resume, jd = _seed(db_session)
+    interview = Interview(resume_id=resume.id, jd_id=jd.id)
+    db_session.add(interview)
+    db_session.commit()
+    with pytest.raises(InterviewError) as e:
+        asyncio.run(interview_service.build_report(db_session, interview.id))
+    assert "还没有回答评分记录" in str(e.value)
+
+    with pytest.raises(InterviewError) as e2:
+        asyncio.run(interview_service.build_report(db_session, 999))
+    assert "面试会话不存在" in str(e2.value)
+
+
+def test_report_api(db_session, client, monkeypatch):
+    interview = _seed_interview_with_evals(db_session)
+    calls = []
+    monkeypatch.setattr(interview_service, "parse_with_llm", _fake_report_llm(calls))
+
+    resp = client.get(f"/api/interviews/{interview.id}/report")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["interview_id"] == interview.id
+    assert body["overall_score"] == 82
+    assert body["readiness"] == "基本可以"
+    assert body["round_scores"] == [78, 85]
+    assert body["action_plan"] == ["补充数据指标"]
+
+    assert client.get("/api/interviews/999/report").status_code == 404
+
+
+def test_report_api_without_evaluations(db_session, client):
+    resume, jd = _seed(db_session)
+    interview = Interview(resume_id=resume.id, jd_id=jd.id)
+    db_session.add(interview)
+    db_session.commit()
+    resp = client.get(f"/api/interviews/{interview.id}/report")
+    assert resp.status_code == 400
+    assert "还没有回答评分记录" in resp.json()["detail"]

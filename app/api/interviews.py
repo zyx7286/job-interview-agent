@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.agent.loop import AgentEvent, to_sse
 from app.db.session import get_db
+from app.schemas import InterviewReport
 from app.services import interview_service
 from app.services.interview_service import InterviewError
 
@@ -169,6 +170,21 @@ def get_interview(interview_id: int, db: Session = Depends(get_db)):
             for n in interview_service.list_notes(db, interview_id)
         ],
     )
+
+
+@router.get(
+    "/{interview_id}/report",
+    response_model=InterviewReport,
+    summary="生成面试报告",
+    description="汇总本场所有回答评分和笔记，由模型生成总体评语、优势、不足与改进计划（需要调用一次模型，稍慢）。",
+)
+async def get_report(interview_id: int, db: Session = Depends(get_db)):
+    try:
+        return await interview_service.build_report(db, interview_id)
+    except InterviewError as e:
+        if str(e) == "面试会话不存在":
+            raise HTTPException(status_code=404, detail=str(e)) from e
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 @router.delete("/{interview_id}", summary="删除面试会话")

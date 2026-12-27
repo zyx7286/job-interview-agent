@@ -135,6 +135,33 @@ class AnswerScore(BaseModel):
     feedback: str = Field(title="点评", description="给候选人的具体改进建议")
 
 
+class InterviewReportLlm(BaseModel):
+    model_config = ConfigDict(title="面试总评（模型输出）")
+
+    overall_comment: str = Field(title="总体评语", description="2~4 句话的总体评价")
+    readiness: str = Field(title="面试准备度", description="只能从 准备充分 / 基本可以 / 还需加强 中选一个")
+    strengths: list[str] = Field(default_factory=list, title="优势", description="综合各轮表现，3~5 条")
+    weaknesses: list[str] = Field(default_factory=list, title="不足", description="综合各轮表现，3~5 条")
+    action_plan: list[str] = Field(default_factory=list, title="改进计划", description="按优先级排序的具体可执行建议，3~5 条")
+
+
+class InterviewReport(BaseModel):
+    model_config = ConfigDict(title="面试报告")
+
+    interview_id: int = Field(title="面试编号")
+    resume_id: int = Field(title="简历编号")
+    jd_id: int = Field(title="JD 编号")
+    status: str = Field(title="状态")
+    overall_score: int = Field(title="综合得分", description="各轮评分的平均值（四舍五入）")
+    evaluation_count: int = Field(title="已评轮数")
+    round_scores: list[int] = Field(default_factory=list, title="各轮得分", description="按时间顺序")
+    readiness: str = Field(title="面试准备度", description="准备充分 / 基本可以 / 还需加强")
+    overall_comment: str = Field(title="总体评语")
+    strengths: list[str] = Field(default_factory=list, title="优势")
+    weaknesses: list[str] = Field(default_factory=list, title="不足")
+    action_plan: list[str] = Field(default_factory=list, title="改进计划")
+
+
 def resume_json_schema() -> dict:
     """给 LLM 看的 JSON Schema（去掉 pydantic 的元信息，保持简洁）。"""
     return ResumeData.model_json_schema()
