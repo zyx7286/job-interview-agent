@@ -19,6 +19,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from app.rag.embedder import Embedder  # noqa: E402
 from app.rag.pipeline import load_question_bank  # noqa: E402
+from app.rag.reranker import Reranker  # noqa: E402
 from app.rag.retriever import QuestionRetriever  # noqa: E402
 from app.rag.vector_store import VectorStore  # noqa: E402
 
@@ -61,6 +62,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="RAG 检索评测")
     parser.add_argument("--device", default=None, help="cuda / cpu，默认自动")
     parser.add_argument("--eval", default="testdata/rag_eval.jsonl")
+    parser.add_argument("--no-rerank", action="store_true", help="跳过重排模型")
     args = parser.parse_args()
 
     records = load_question_bank()
@@ -71,23 +73,32 @@ def main() -> None:
         print("向量库为空，请先运行：python -m scripts.ingest_questions")
         raise SystemExit(1)
 
-    retriever = QuestionRetriever(records, embedder=embedder, vector_store=store)
-    print(f"题库 {len(records)} 条，评测集 {len(eval_items)} 条，设备 {embedder.device}\n")
-    print(f"{'模式':<10}{'Recall@3':>10}{'MRR@5':>10}{'平均耗时(ms)':>14}")
-    print("-" * 46)
-    for mode in ("bm25", "vector", "hybrid"):
+    reranker = None
+    if not args.no_rerank:
+        reranker = Reranker(device=embedder.device)
+    retriever = QuestionRetriever(
+        records, embedder=embedder, vector_store=store, reranker=reranker
+    )
+    print(f"题库 {len(records)} 条，评测集 {len(eval_items)} 条，设备 {embedder.device}，重排={'开' if reranker else '关'}\n")
+    print(f"{'模式':<18}{'Recall@3':>10}{'MRR@5':>10}{'平均耗时(ms)':>14}")
+    print("-" * 54)
+    modes = ["bm25", "vector", "hybrid_no_rerank"]
+    if reranker:
+        modes.append("hybrid_rerank")
+    for mode in modes:
         r = evaluate(retriever, eval_items, mode)
-        print(f"{mode:<10}{r['recall@3']:>10.1%}{r['mrr@5']:>10.3f}{r['avg_ms']:>14.1f}")
+        print(f"{mode:<18}{r['recall@3']:>10.1%}{r['mrr@5']:>10.3f}{r['avg_ms']:>14.1f}")
 
-    # 明细（hybrid），便于检查哪些查询没命中
+    # 明细（最终使用的模式），便于检查哪些查询没命中
+    final_mode = "hybrid_rerank" if reranker else "hybrid_no_rerank"
     misses = []
     for item in eval_items:
-        res = retriever.search(item["query"], top_k=3, mode="hybrid")
+        res = retriever.search(item["query"], top_k=3, mode=final_mode)
         ids = [r["id"] for r in res]
         if not (set(ids) & set(item["expected_ids"])):
             misses.append((item["query"], item["expected_ids"], ids))
     if misses:
-        print(f"\n混合检索未命中 {len(misses)} 条：")
+        print(f"\n{final_mode} 未命中 {len(misses)} 条：")
         for q, exp, got in misses:
             print(f"  - {q}\n    期望 {exp}，实际 {got}")
 

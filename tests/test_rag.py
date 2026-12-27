@@ -157,3 +157,46 @@ def test_search_questions_tool_retriever_unavailable(monkeypatch):
     with pytest.raises(ToolError) as e:
         asyncio.run(search_questions({"query": "x"}, ToolContext()))
     assert "题库检索器不可用" in str(e.value)
+
+
+# ---------- 重排序 ----------
+class _FakeReranker:
+    def __init__(self, score_map, fail=False):
+        self.score_map = score_map
+        self.fail = fail
+        self.calls = []
+
+    def score(self, query, texts):
+        self.calls.append((query, list(texts)))
+        if self.fail:
+            raise RuntimeError("模型挂了")
+        return [self.score_map.get(t.split("\n")[0], 0.0) for t in texts]
+
+
+def test_rerank_reorders_candidates():
+    records = [
+        {"id": "A", "question": "缓存穿透", "job_tags": ["后端"], "key_points": [], "answer_outline": "布隆过滤器"},
+        {"id": "B", "question": "缓存雪崩", "job_tags": ["后端"], "key_points": [], "answer_outline": "过期时间加随机"},
+    ]
+    reranker = _FakeReranker({"缓存穿透": 0.1, "缓存雪崩": 0.9})
+    r = QuestionRetriever(records, reranker=reranker, reranker_weight=0.5)
+
+    no_rerank = r.search("缓存穿透 缓存雪崩 缓存", top_k=2, mode="hybrid_no_rerank")
+    assert no_rerank[0]["id"] == "A"  # 关键词更贴近“穿透”
+
+    reranked = r.search("缓存穿透 缓存雪崩 缓存", top_k=2, mode="hybrid_rerank")
+    assert reranked[0]["id"] == "B"  # 重排后 B 反超
+    assert reranked[0]["rerank_score"] == 0.9
+    assert "base_score" in reranked[0]
+    assert reranker.calls
+
+
+def test_rerank_failure_falls_back():
+    records = [
+        {"id": "A", "question": "缓存穿透", "job_tags": ["后端"], "key_points": [], "answer_outline": ""},
+        {"id": "B", "question": "Redis 分布式锁", "job_tags": ["后端"], "key_points": [], "answer_outline": ""},
+    ]
+    reranker = _FakeReranker({}, fail=True)
+    r = QuestionRetriever(records, reranker=reranker)
+    res = r.search("缓存穿透", top_k=2, mode="hybrid_rerank")
+    assert res and res[0]["id"] == "A"  # 重排出错仍返回混合检索结果

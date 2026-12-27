@@ -44,8 +44,30 @@ def get_retriever():
     store = VectorStore()
     if store.count() == 0:
         logger.warning("题库向量索引为空，请先运行：python -m scripts.ingest_questions")
-    logger.info("题库检索器就绪：%s 条题目，向量库 %s 条", len(records), store.count())
-    return QuestionRetriever(records, embedder=embedder, vector_store=store)
+
+    reranker = None
+    if settings.reranker_enabled:
+        try:
+            from app.rag.reranker import Reranker
+
+            reranker = Reranker()
+        except Exception as e:  # 重排模型不可用时不影响基础检索
+            logger.warning("重排模型加载失败，将使用混合检索：%s", e)
+
+    logger.info(
+        "题库检索器就绪：%s 条题目，向量库 %s 条，重排=%s",
+        len(records),
+        store.count(),
+        "开" if reranker else "关",
+    )
+    return QuestionRetriever(
+        records,
+        embedder=embedder,
+        vector_store=store,
+        reranker=reranker,
+        reranker_weight=settings.reranker_weight,
+        reranker_candidates=settings.reranker_candidates,
+    )
 
 
 def reset_retriever_cache() -> None:

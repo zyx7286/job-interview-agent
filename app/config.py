@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     embedding_device: str = "auto"  # auto | cpu | cuda
     chroma_dir: str = "data/chroma"
     question_bank_path: str = "testdata/question_bank.jsonl"
+    # 重排序（CrossEncoder）：对混合检索的召回结果二次精排
+    reranker_model: str = "BAAI/bge-reranker-base"
+    reranker_enabled: bool = True
+    reranker_weight: float = 0.5  # 最终分 = (1-w)*混合分 + w*重排分
+    reranker_candidates: int = 8  # 最多对前多少个候选重排（控制耗时）
 
     @property
     def llm_configured(self) -> bool:
