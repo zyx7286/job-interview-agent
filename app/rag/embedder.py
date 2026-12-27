@@ -34,7 +34,14 @@ class Embedder:
         self.model_name = model_name or settings.embedding_model
         self.device = resolve_device(device)
         logger.info("加载 embedding 模型 %s (device=%s)", self.model_name, self.device)
-        self.model = SentenceTransformer(self.model_name, device=self.device)
+        try:
+            self.model = SentenceTransformer(self.model_name, device=self.device)
+        except Exception as e:
+            # 镜像限流或断网时，若模型已下载过就直接用本地缓存
+            logger.warning("在线加载模型失败（%s），改用本地缓存", e)
+            self.model = SentenceTransformer(
+                self.model_name, device=self.device, local_files_only=True
+            )
 
     def encode(self, texts: list[str]) -> list[list[float]]:
         if not texts:

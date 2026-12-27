@@ -18,7 +18,13 @@ copy .env.example .env        # 然后用记事本填入 LLM_API_KEY
 # 3. 启动后端
 uvicorn app.main:app --reload --port 8000
 
-# 4. 跑测试
+# 4. 导入面试题库到向量库（首次会下载 bge-small-zh 模型约 100MB）
+python -m scripts.ingest_questions
+
+# 5. 可选：跑 RAG 评测（对比 BM25 / 向量 / 混合）
+python -m scripts.eval_rag
+
+# 6. 跑测试
 pytest
 ```
 
@@ -39,6 +45,11 @@ pytest
   - 规则层：必备/加分技能覆盖率（英文词边界匹配、容忍空格与大小写、中文子串匹配）
   - 模型层：LLM 输出评分、总体评价、匹配点、缺口、改写建议，强制引用原文作为依据
   - 综合分 = 规则分 × 40% + 模型分 × 60%
+- **面试题库 RAG**：
+  - 143 道面试题（后端/通用为主，含前端/测试/数据方向），字段含题目、评分要点、参考答案、岗位标签、难度
+  - 检索：BM25（自实现，中文二元组）+ 向量检索（bge-small-zh-v1.5 + ChromaDB），加权融合 0.6/0.4，支持岗位标签过滤
+  - 评测：25 条口语化查询，Recall@3 —— BM25 80.0% / 向量 80.0% / 混合 88.0%，MRR@5 混合 0.793
+  - 接入面试 Agent：`search_questions` 工具，出题与打分前先检索题目，`key_points` 作为评分要点
 - **中文界面**：前端单页 + 中文接口文档 + 中文错误提示（含参数校验）
 - **LLM 适配层**：Provider 抽象，支持 OpenAI 兼容接口；智谱模型自动关闭思考模式；429 限流 / 超时自动等待重试
 
@@ -77,17 +88,12 @@ app/
 ├── services/            # resume_service / job_service / match_service
 ├── api/                 # resumes / jds / match / docs(中文文档页) / errors(中文报错)
 ├── db/                  # SQLAlchemy 模型与会话（SQLite）
-├── agent/               # 待实现：ReAct 模拟面试
-├── retrieval/           # 待实现：面试题库检索
+├── agent/               # ReAct 循环、工具集、面试官提示词
+├── rag/                 # 面试题库 RAG：bm25 / embedder / vector_store / retriever / pipeline
 └── parsers/
-frontend/index.html      # 单页前端（纯中文、无外部依赖）
-testdata/                # 虚构的样例简历、样例 JD
+frontend/index.html      # 匹配分析单页（纯中文、无外部依赖）
+frontend/interview.html  # 模拟面试聊天页
+scripts/                 # 题库入库、RAG 评测
+testdata/                # 样例简历/JD、面试题库（143 题）、RAG 评测集
 tests/                   # pytest（全部使用假 LLM / 内存数据库，不消耗额度）
 ```
-
-## 下一步（第 2 周）
-
-- Agent 工具集 + ReAct 循环 + SSE 流式输出
-- 模拟面试会话与消息持久化
-- 面试评分报告
-- 前端聊天页

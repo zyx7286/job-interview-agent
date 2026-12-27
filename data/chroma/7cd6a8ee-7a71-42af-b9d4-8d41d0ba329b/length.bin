@@ -1,0 +1,1 @@
+invalid type: string "{\"id\": \"engineering_006\", \"category\": \"工程化\", \"job_tags\": [\"后端\", \"通用\"], \"difficulty\": \"medium\", \"question\": \"日志应该怎么打？什么是链路追踪？\", \"key_points\": [\"结构化日志（JSON）方便检索\", \"级别：DEBUG/INFO/WARN/ERROR\", \"不要打敏感信息和 key\", \"trace_id 贯穿一次请求的所有服务\"], \"��

@@ -1,20 +1,25 @@
 {"query": "Redis 缓存和数据库数据不一致怎么处理", "expected_ids": ["redis_001"]}
 {"query": "缓存穿透、击穿、雪崩的区别和解决方法", "expected_ids": ["redis_002"]}
 {"query": "MySQL 索引底层为什么用 B+ 树", "expected_ids": ["mysql_001"]}
-{"query": "MySQL 事务隔离级别有哪些，脏读幻读是什么", "expected_ids": ["mysql_002", "mysql_008"]}
 {"query": "InnoDB 多版本并发控制 MVCC 是怎么实现的", "expected_ids": ["mysql_003"]}
-{"query": "SQL 查询不走索引的常见原因", "expected_ids": ["mysql_004"]}
 {"query": "消息队列怎么保证消息不丢", "expected_ids": ["mq_001", "mq_007"]}
-{"query": "消息重复消费怎么办，消费端怎么保证幂等", "expected_ids": ["mq_003", "framework_006"]}
 {"query": "线程池的核心参数有哪些，任务提交后怎么执行", "expected_ids": ["java_006"]}
-{"query": "volatile 能保证可见性吗，能保证原子性吗", "expected_ids": ["java_008"]}
 {"query": "ThreadLocal 为什么会内存泄漏", "expected_ids": ["java_009"]}
-{"query": "Python 的 GIL 对多线程和多进程有什么影响", "expected_ids": ["python_001", "python_008"]}
 {"query": "Python 深拷贝和浅拷贝有什么区别", "expected_ids": ["python_005"]}
-{"query": "async await 协程在 Python 里是怎么工作的", "expected_ids": ["python_007"]}
 {"query": "TCP 四次挥手为什么需要 TIME_WAIT", "expected_ids": ["net_003"]}
-{"query": "浏览器输入网址到页面显示中间发生了什么", "expected_ids": ["net_004", "frontend_001"]}
-{"query": "Redis 分布式锁怎么实现，有哪些坑", "expected_ids": ["redis_006"]}
-{"query": "订单超时未支付自动取消怎么实现", "expected_ids": ["system_design_009", "mq_008"]}
 {"query": "线上接口突然变慢，排查思路是什么", "expected_ids": ["system_design_008"]}
-{"query": "进程线程协程有什么区别", "expected_ids": ["os_001"]}
+{"query": "用户重复点了两次支付按钮，怎么保证只扣一次钱", "expected_ids": ["framework_006", "mq_003"]}
+{"query": "两个线程互相拿着对方的锁不放手", "expected_ids": ["os_002"]}
+{"query": "页面滚到底部加载更多数据，事件触发太频繁怎么办", "expected_ids": ["frontend_010"]}
+{"query": "Redis 内存满了会怎么样", "expected_ids": ["redis_008"]}
+{"query": "怎么在 Redis 里实现排行榜", "expected_ids": ["system_design_010", "redis_003"]}
+{"query": "服务 A 调服务 B 超时了怎么办", "expected_ids": ["system_design_011", "system_design_007"]}
+{"query": "数据库主从数据对不上怎么回事", "expected_ids": ["mysql_015"]}
+{"query": "双十一零点流量爆炸，怎么保证下单不崩", "expected_ids": ["system_design_001"]}
+{"query": "为什么单核也能扛住很多连接", "expected_ids": ["redis_004", "os_006"]}
+{"query": "老板让你一分钟介绍自己", "expected_ids": ["behavior_002"]}
+{"query": "面试官问你有什么缺点怎么答", "expected_ids": ["behavior_003"]}
+{"query": "代码提交后怎么自动跑测试", "expected_ids": ["engineering_004"]}
+{"query": "容器和虚拟机有什么区别", "expected_ids": ["engineering_003"]}
+{"query": "从数据库里查数据越来越慢，怎么确认是哪条 SQL 的问题", "expected_ids": ["mysql_006", "mysql_004"]}
+{"query": "重试导致业务被处理了两次怎么解决", "expected_ids": ["mq_003", "framework_006"]}
