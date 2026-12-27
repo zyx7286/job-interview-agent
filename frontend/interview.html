@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>模拟面试 · 求职助手 Agent</title>
+<style>
+  :root {
+    --bg: #f5f7fb; --card: #fff; --line: #e4e7ec; --text: #1f2937; --muted: #6b7280;
+    --primary: #2563eb; --primary-weak: #eff6ff; --ok: #16a34a; --ok-weak: #ecfdf5;
+    --warn: #d97706; --warn-weak: #fffbeb; --bad: #dc2626; --bad-weak: #fef2f2;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif; background: var(--bg); color: var(--text); }
+  header { background: #fff; border-bottom: 1px solid var(--line); padding: 16px 28px; display: flex; align-items: baseline; gap: 14px; }
+  header h1 { margin: 0; font-size: 20px; }
+  header span { color: var(--muted); font-size: 13px; }
+  header nav { margin-left: auto; font-size: 13px; }
+  header nav a { color: var(--primary); text-decoration: none; margin-left: 16px; }
+  main { max-width: 1120px; margin: 20px auto 60px; padding: 0 16px; display: grid; grid-template-columns: 300px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+  .card h2 { margin: 0 0 12px; font-size: 15px; }
+  label { display: block; font-size: 13px; margin: 10px 0 4px; color: var(--muted); }
+  select, textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13px; font-family: inherit; background: #fff; }
+  textarea { min-height: 70px; resize: vertical; line-height: 1.6; }
+  .btn { background: var(--primary); color: #fff; border: none; border-radius: 8px; padding: 8px 16px; font-size: 13px; cursor: pointer; }
+  .btn:hover { opacity: .9; }
+  .btn:disabled { background: #9ca3af; cursor: not-allowed; }
+  .btn-light { background: #fff; color: var(--text); border: 1px solid var(--line); }
+  .btn-sm { padding: 5px 10px; font-size: 12px; }
+  .msg { font-size: 13px; margin-top: 8px; }
+  .msg.err { color: var(--bad); } .msg.ok { color: var(--ok); } .msg.loading { color: var(--warn); }
+  .history { margin-top: 14px; display: grid; gap: 8px; max-height: 260px; overflow-y: auto; }
+  .history-item { border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+  .history-item.active { border-color: var(--primary); background: var(--primary-weak); }
+  .history-item .spacer { flex: 1; }
+  .badge { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--ok-weak); color: var(--ok); }
+  /* 对话区 */
+  .chat-card { display: flex; flex-direction: column; min-height: 560px; }
+  .chat-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .chat-head h2 { margin: 0; }
+  .chat-head .spacer { flex: 1; }
+  .chat-box { flex: 1; overflow-y: auto; max-height: 520px; padding: 6px 2px 10px; display: flex; flex-direction: column; gap: 12px; }
+  .bubble { max-width: 82%; border-radius: 12px; padding: 10px 13px; font-size: 14px; line-height: 1.75; white-space: pre-wrap; word-break: break-word; }
+  .bubble.user { align-self: flex-end; background: var(--primary); color: #fff; border-bottom-right-radius: 4px; }
+  .bubble.assistant { align-self: flex-start; background: #f3f4f6; border-bottom-left-radius: 4px; }
+  .bubble.system { align-self: center; background: var(--warn-weak); color: var(--warn); font-size: 12px; border-radius: 8px; padding: 4px 10px; }
+  .bubble.error { align-self: center; background: var(--bad-weak); color: var(--bad); font-size: 12px; }
+  .tools-log { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; border-top: 1px dashed #d1d5db; padding-top: 6px; }
+  .tool-line { font-size: 12px; color: var(--muted); }
+  .tool-line .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; background: var(--warn); }
+  .tool-line.ok .dot { background: var(--ok); } .tool-line.fail .dot { background: var(--bad); }
+  .chat-input { display: flex; gap: 8px; margin-top: 10px; align-items: flex-end; }
+  .chat-input textarea { flex: 1; min-height: 60px; }
+  .empty { color: var(--muted); font-size: 13px; text-align: center; padding: 40px 0; }
+  /* 报告 */
+  .report { margin-top: 14px; border: 1px solid var(--line); border-radius: 10px; padding: 14px; background: #fafafa; }
+  .report h3 { margin: 0 0 10px; font-size: 15px; }
+  .report-score { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }
+  .report-score .big { font-size: 38px; font-weight: 800; color: var(--primary); line-height: 1; }
+  .report-score .meta { font-size: 12px; color: var(--muted); line-height: 1.8; }
+  .report .summary { font-size: 13px; line-height: 1.8; background: #fff; border-radius: 8px; padding: 9px 11px; margin-bottom: 10px; }
+  .report h4 { font-size: 13px; margin: 10px 0 6px; }
+  .report ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.8; }
+</style>
+</head>
+<body>
+<header>
+  <h1>模拟面试</h1>
+  <span>选简历和 JD → 开始面试 → 和面试官对话 → 看报告</span>
+  <nav>
+    <a href="/">匹配分析</a>
+    <a href="/docs">接口文档</a>
+  </nav>
+</header>
+
+<main>
+  <!-- 左侧：配置与历史 -->
+  <section class="card">
+    <h2>开始一场新面试</h2>
+    <label>选择简历</label>
+    <select id="sel-resume"><option value="">加载中……</option></select>
+    <label>选择岗位 JD</label>
+    <select id="sel-jd"><option value="">加载中……</option></select>
+    <div style="margin-top:12px">
+      <button class="btn" id="btn-start" style="width:100%">开始面试</button>
+    </div>
+    <div class="msg" id="start-msg"></div>
+
+    <h2 style="margin-top:18px">面试记录</h2>
+    <div class="history" id="history"><div class="empty">暂无记录</div></div>
+  </section>
+
+  <!-- 右侧：对话 -->
+  <section class="card chat-card">
+    <div class="chat-head">
+      <h2 id="chat-title">模拟面试</h2>
+      <span class="spacer"></span>
+      <button class="btn btn-light btn-sm" id="btn-report" disabled>生成面试报告</button>
+    </div>
+    <div class="chat-box" id="chat-box">
+      <div class="empty" id="chat-empty">在左侧选择简历和 JD，点击「开始面试」</div>
+    </div>
+    <div class="chat-input">
+      <textarea id="chat-input" placeholder="输入你的回答……（输入「结束面试」可以让面试官收尾）" disabled></textarea>
+      <button class="btn" id="btn-send" disabled>发送</button>
+    </div>
+    <div class="msg" id="chat-msg"></div>
+    <div id="report-box"></div>
+  </section>
+</main>
+
+<script>
+(function () {
+  const $ = function (id) { return document.getElementById(id); };
+  const state = { currentId: null, busy: false, resumes: [], jds: [], interviews: [] };
+
+  function el(tag, className, text) {
+    const n = document.createElement(tag);
+    if (className) n.className = className;
+    if (text !== undefined && text !== null) n.textContent = text;
+    return n;
+  }
+
+  function setMsg(id, text, kind) {
+    const n = $(id);
+    n.textContent = text || "";
+    n.className = "msg" + (kind ? " " + kind : "");
+  }
+
+  async function api(path, options) {
+    const resp = await fetch(path, options);
+    let data = null;
+    try { data = await resp.json(); } catch (e) { data = null; }
+    if (!resp.ok) {
+      const detail = data && data.detail ? data.detail : ("请求失败（状态 " + resp.status + "）");
+      throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+    }
+    return data;
+  }
+
+  // ---------- 初始化列表 ----------
+  async function loadOptions() {
+    try {
+      const [resumes, jds] = await Promise.all([api("/api/resumes"), api("/api/jds")]);
+      state.resumes = resumes; state.jds = jds;
+      fillSelect("sel-resume", resumes, function (r) { return "简历 #" + r.id + "　" + (r.candidate_name || "未识别姓名") + "（" + r.filename + "）"; });
+      fillSelect("sel-jd", jds, function (j) { return "JD #" + j.id + "　" + (j.title || "未命名岗位"); });
+    } catch (e) {
+      setMsg("start-msg", "加载简历/JD 列表失败：" + e.message, "err");
+    }
+  }
+
+  function fillSelect(id, items, labelFn) {
+    const sel = $(id);
+    sel.textContent = "";
+    if (!items.length) {
+      sel.appendChild(el("option", null, "（暂无，请先去「匹配分析」页面创建）"));
+      sel.value = "";
+      return;
+    }
+    items.forEach(function (it) {
+      const opt = el("option", null, labelFn(it));
+      opt.value = String(it.id);
+      sel.appendChild(opt);
+    });
+  }
+
+  async function loadHistory() {
+    try {
+      state.interviews = await api("/api/interviews");
+    } catch (e) { return; }
+    const box = $("history");
+    box.textContent = "";
+    if (!state.interviews.length) { box.appendChild(el("div", "empty", "暂无记录")); return; }
+    state.interviews.forEach(function (it) {
+      const item = el("div", "history-item" + (it.id === state.currentId ? " active" : ""));
+      item.appendChild(el("span", null, "面试 #" + it.id));
+      item.appendChild(el("span", "badge", it.status === "finished" ? "已结束" : "进行中"));
+      item.appendChild(el("span", "spacer"));
+      item.appendChild(el("span", null, "简历#" + it.resume_id + " × JD#" + it.jd_id));
+      item.addEventListener("click", function () { if (!state.busy) openInterview(it.id); });
+      box.appendChild(item);
+    });
+  }
+
+  // ---------- 对话渲染 ----------
+  function clearChat() {
+    const box = $("chat-box");
+    box.textContent = "";
+  }
+
+  function addBubble(role, text) {
+    const box = $("chat-box");
+    const b = el("div", "bubble " + role, text || "");
+    box.appendChild(b);
+    box.scrollTop = box.scrollHeight;
+    return b;
+  }
+
+  function addSystemNote(text, kind) {
+    const box = $("chat-box");
+    const b = el("div", "bubble " + (kind === "error" ? "error" : "system"), text);
+    box.appendChild(b);
+    box.scrollTop = box.scrollHeight;
+    return b;
+  }
+
+  function setChatEnabled(enabled) {
+    $("chat-input").disabled = !enabled || state.busy;
+    $("btn-send").disabled = !enabled || state.busy;
+    $("btn-report").disabled = !enabled || state.busy;
+  }
+
+  function renderTrace(bubble, trace) {
+    if (!trace || !trace.length) return;
+    const log = el("div", "tools-log");
+    trace.forEach(function (t) {
+      if (t.type === "tool_call") {
+        log.appendChild(el("div", "tool-line", "调用工具：" + t.name));
+      }
+    });
+    bubble.appendChild(log);
+  }
+
+  // ---------- 开始 / 打开面试 ----------
+  $("btn-start").addEventListener("click", async function () {
+    const resumeId = $("sel-resume").value;
+    const jdId = $("sel-jd").value;
+    if (!resumeId || !jdId) { setMsg("start-msg", "请先选择简历和 JD", "err"); return; }
+    const btn = this;
+    btn.disabled = true;
+    setMsg("start-msg", "面试官正在准备开场白，请稍候……", "loading");
+    try {
+      const data = await api("/api/interviews", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resume_id: Number(resumeId), jd_id: Number(jdId) })
+      });
+      state.currentId = data.id;
+      setMsg("start-msg", "面试 #" + data.id + " 已创建，开始回答吧", "ok");
+      $("chat-title").textContent = "模拟面试 #" + data.id;
+      $("report-box").textContent = "";
+      clearChat();
+      addBubble("assistant", data.first_question);
+      setChatEnabled(true);
+      $("chat-input").focus();
+      await loadHistory();
+    } catch (e) {
+      setMsg("start-msg", "创建失败：" + e.message, "err");
+    } finally { btn.disabled = false; }
+  });
+
+  async function openInterview(id) {
+    try {
+      const data = await api("/api/interviews/" + id);
+      state.currentId = id;
+      $("chat-title").textContent = "模拟面试 #" + id;
+      $("report-box").textContent = "";
+      setMsg("chat-msg", "", "");
+      clearChat();
+      if (!data.messages.length) addSystemNote("这场面试还没有消息");
+      data.messages.forEach(function (m) {
+        const b = addBubble(m.role, m.content);
+        if (m.role === "assistant") renderTrace(b, m.trace);
+      });
+      // 把历史评分也显示出来，方便回顾
+      (data.evaluations || []).forEach(function (ev) {
+        addSystemNote("上一轮评分：" + ev.score + " 分 —— " + (ev.feedback || ""));
+      });
+      setChatEnabled(true);
+      await loadHistory();
+    } catch (e) {
+      setMsg("chat-msg", "打开失败：" + e.message, "err");
+    }
+  }
+
+  // ---------- 发送消息（SSE 解析） ----------
+  function handleSseBlock(block, ctx) {
+    const dataLine = block.split("\n").find(function (l) { return l.startsWith("data:"); });
+    if (!dataLine) return;
+    let ev;
+    try { ev = JSON.parse(dataLine.slice(5).trim()); } catch (e) { return; }
+
+    if (ev.type === "token") {
+      ctx.text += ev.text || "";
+      ctx.bubble.textContent = ctx.text;
+      ctx.bubble.appendChild(ctx.log);
+      ctx.box.scrollTop = ctx.box.scrollHeight;
+    } else if (ev.type === "tool_call") {
+      const line = el("div", "tool-line", "调用工具：" + ev.name);
+      line.dataset.id = ev.id || "";
+      ctx.log.appendChild(line);
+      ctx.bubble.appendChild(ctx.log);
+    } else if (ev.type === "tool_result") {
+      const lines = ctx.log.querySelectorAll(".tool-line");
+      let target = null;
+      lines.forEach(function (l) { if (l.dataset.id === ev.id) target = l; });
+      if (target) {
+        target.className = "tool-line " + (ev.ok ? "ok" : "fail");
+        target.textContent = "工具 " + ev.name + (ev.ok ? " 完成" : " 失败");
+      }
+    } else if (ev.type === "retry") {
+      addSystemNote(ev.message + "，" + ev.wait_seconds + " 秒后自动重试……");
+    } else if (ev.type === "error") {
+      ctx.error = ev.error || "发生错误";
+    }
+  }
+
+  async function sendMessage() {
+    const input = $("chat-input");
+    const text = input.value.trim();
+    if (!text || !state.currentId || state.busy) return;
+    state.busy = true;
+    setChatEnabled(true);
+    input.value = "";
+    setMsg("chat-msg", "", "");
+    addBubble("user", text);
+
+    const box = $("chat-box");
+    const bubble = addBubble("assistant", "");
+    const log = el("div", "tools-log");
+    const ctx = { bubble: bubble, log: log, box: box, text: "", error: "" };
+    bubble.appendChild(el("span", "typing", "面试官思考中……"));
+
+    try {
+      const resp = await fetch("/api/interviews/" + state.currentId + "/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: text })
+      });
+      if (!resp.ok) {
+        let detail = "请求失败（状态 " + resp.status + "）";
+        try { const j = await resp.json(); if (j.detail) detail = j.detail; } catch (e) {}
+        throw new Error(detail);
+      }
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder("utf-8");
+      let buf = "";
+      let firstToken = true;
+      while (true) {
+        const r = await reader.read();
+        if (r.done) break;
+        buf += decoder.decode(r.value, { stream: true });
+        let idx;
+        while ((idx = buf.indexOf("\n\n")) >= 0) {
+          const block = buf.slice(0, idx);
+          buf = buf.slice(idx + 2);
+          handleSseBlock(block, ctx);
+          if (ctx.bubble.querySelector(".typing")) ctx.bubble.querySelector(".typing").remove();
+        }
+      }
+      const typing = ctx.bubble.querySelector(".typing");
+      if (typing) typing.remove();
+      if (ctx.error) {
+        if (!ctx.text) ctx.bubble.textContent = "（出错了：" + ctx.error + "）";
+        addSystemNote("本轮出错：" + ctx.error, "error");
+      } else if (!ctx.text) {
+        ctx.bubble.textContent = "（面试官没有返回文字）";
+      }
+    } catch (e) {
+      const typing = ctx.bubble.querySelector(".typing");
+      if (typing) typing.remove();
+      ctx.bubble.textContent = "（发送失败）";
+      addSystemNote("发送失败：" + e.message, "error");
+    } finally {
+      state.busy = false;
+      setChatEnabled(!!state.currentId);
+      loadHistory();
+    }
+  }
+
+  $("btn-send").addEventListener("click", sendMessage);
+  $("chat-input").addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendMessage(); }
+  });
+
+  // ---------- 报告 ----------
+  $("btn-report").addEventListener("click", async function () {
+    if (!state.currentId) return;
+    const btn = this;
+    btn.disabled = true;
+    setMsg("chat-msg", "正在生成面试报告，请稍候……", "loading");
+    try {
+      const r = await api("/api/interviews/" + state.currentId + "/report");
+      setMsg("chat-msg", "报告已生成", "ok");
+      renderReport(r);
+    } catch (e) {
+      setMsg("chat-msg", "生成报告失败：" + e.message, "err");
+    } finally { btn.disabled = false; }
+  });
+
+  function renderReport(r) {
+    const box = $("report-box");
+    box.textContent = "";
+    const card = el("div", "report");
+    card.appendChild(el("h3", null, "面试报告"));
+
+    const scoreRow = el("div", "report-score");
+    scoreRow.appendChild(el("div", "big", String(r.overall_score)));
+    const meta = el("div", "meta");
+    meta.appendChild(el("div", null, "准备度：" + r.readiness));
+    meta.appendChild(el("div", null, "已评轮数：" + r.evaluation_count + "　各轮得分：" + r.round_scores.join(" / ")));
+    scoreRow.appendChild(meta);
+    card.appendChild(scoreRow);
+
+    card.appendChild(el("div", "summary", r.overall_comment || "（无总体评语）"));
+
+    function section(title, items) {
+      if (!items || !items.length) return;
+      card.appendChild(el("h4", null, title));
+      const ul = el("ul");
+      items.forEach(function (t) { ul.appendChild(el("li", null, t)); });
+      card.appendChild(ul);
+    }
+    section("优势", r.strengths);
+    section("不足", r.weaknesses);
+    section("改进计划", r.action_plan);
+
+    box.appendChild(card);
+  }
+
+  // ---------- 初始化 ----------
+  loadOptions();
+  loadHistory();
+})();
+</script>
+</body>
+</html>

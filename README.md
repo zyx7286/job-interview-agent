@@ -26,7 +26,8 @@ pytest
 
 | 地址 | 说明 |
 |---|---|
-| http://localhost:8000/ | 前端单页：上传简历 → 贴 JD → 匹配分析 |
+| http://localhost:8000/ | 匹配分析单页：上传简历 → 贴 JD → 匹配分析 |
+| http://localhost:8000/interview.html | 模拟面试聊天页：选简历/JD 面试、实时工具调用、面试报告 |
 | http://localhost:8000/docs | 中文接口文档（可在线发送请求） |
 | http://localhost:8000/api/health | 健康检查（看 LLM 是否已配置） |
 
@@ -55,6 +56,11 @@ pytest
 | GET | `/api/jds`、`/api/jds/{id}` | 列表 / 详情 |
 | DELETE | `/api/jds/{id}` | 删除 |
 | POST | `/api/match` | 匹配分析 `{resume_id, jd_id}` |
+| POST | `/api/interviews` | 创建模拟面试 `{resume_id, jd_id}`，返回开场问题 |
+| POST | `/api/interviews/{id}/messages` | 发送面试回答，SSE 流式返回（token/tool_call/tool_result/retry/done/error） |
+| GET | `/api/interviews`、`/api/interviews/{id}` | 面试列表 / 详情（消息、评分、笔记） |
+| GET | `/api/interviews/{id}/report` | 生成面试报告 |
+| DELETE | `/api/interviews/{id}` | 删除面试会话 |
 
 ## 目录结构
 

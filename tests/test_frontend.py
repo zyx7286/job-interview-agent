@@ -24,6 +24,20 @@ def test_frontend_index_is_served(client):
     assert "开始匹配分析" in html
 
 
+def test_interview_page_is_served(client):
+    resp = client.get("/interview.html")
+    assert resp.status_code == 200
+    html = resp.text
+    assert "模拟面试" in html
+    assert "开始面试" in html
+    assert "生成面试报告" in html
+    assert "调用工具" in html
+
+
+def test_index_links_to_interview_page(client):
+    assert "/interview.html" in client.get("/").text
+
+
 def test_api_still_takes_priority_over_static(client):
     assert client.get("/api/health").json()["status"] == "ok"
     assert client.get("/docs").status_code == 200
