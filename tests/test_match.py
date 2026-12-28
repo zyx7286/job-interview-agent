@@ -185,3 +185,33 @@ def test_match_api_not_found(db_session, client):
     resp = client.post("/api/match", json={"resume_id": 1, "jd_id": 1})
     assert resp.status_code == 404
     assert resp.json()["detail"] == "简历不存在"
+
+
+# ---------- 兼容 JD 把技能写成一句话 ----------
+def test_skill_coverage_handles_phrase_style_skills():
+    """大模型解析 JD 时有时会输出带括号/“或”的整句要求，规则层应能正确命中。"""
+    resume, text = _resume(
+        ["Python", "Java", "MySQL", "Redis", "RabbitMQ", "Linux", "Git"],
+        "做过消息队列相关项目，编写了 30 多个单元测试，主修数据结构等课程",
+    )
+    jd = _jd(
+        [
+            "Python 或 Java 至少一门语言",
+            "数据结构与算法",
+            "MySQL（索引、事务与 SQL 优化）",
+            "Redis",
+            "消息队列（RabbitMQ / Kafka 等）",
+            "Linux 常用命令",
+            "Git 工作流",
+            "单元测试",
+        ]
+    )
+    cov = compute_skill_coverage(resume, jd, text)
+    assert cov.required_coverage == 1.0, cov.required_missing
+    assert cov.required_missing == []
+
+
+def test_skill_variants_still_respect_boundaries():
+    resume, text = _resume(["JavaScript"], "熟悉 JavaScript")
+    cov = compute_skill_coverage(resume, _jd(["Java", "Java 或 Go 至少一门语言"]), text)
+    assert cov.required_coverage == 0.0

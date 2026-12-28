@@ -31,23 +31,59 @@ def _normalize(text: str) -> str:
     return re.sub(r"\s+", "", text.strip().lower())
 
 
-def _skill_in_text(skill: str, haystack_norm: str, haystack_raw: str) -> bool:
-    """判断技能是否出现在简历中。
+_ASCII_TOKEN = re.compile(r"[a-zA-Z][a-zA-Z0-9+#._-]*")
 
-    - 纯 ASCII 技能（如 Java）用词边界匹配，避免 Java 命中 JavaScript；
-    - 含中文技能（如 消息队列）用子串匹配。
+
+def _skill_variants(skill: str) -> list[str]:
+    """把 JD 里可能写成一句话的技能拆成候选词。
+
+    例如：
+    - "Python 或 Java 至少一门语言" -> ["Python", "Java 至少一门语言"]
+    - "MySQL（索引、事务与 SQL 优化）" -> ["MySQL"]
+    - "数据结构与算法" -> ["数据结构与算法", "数据结构", "算法"]
     """
+    base = re.sub(r"[（(].*?[）)]", "", skill).strip() or skill.strip()
+    alternatives = [a.strip() for a in re.split(r"[或/、，,;；]", base) if a.strip()] or [base]
+    out: list[str] = []
+    for alt in alternatives:
+        out.append(alt)
+        # 纯中文的复合要求（如 数据结构与算法）再按“与/和/及”拆开
+        if not _ASCII_TOKEN.search(alt):
+            parts = [p.strip() for p in re.split(r"[与和及]", alt) if p.strip()]
+            if len(parts) > 1:
+                out.extend(parts)
+    return out
+
+
+def _ascii_phrase_in_text(phrase: str, haystack_raw: str) -> bool:
+    """英文技能短语匹配：词边界防误伤（Java 不命中 JavaScript），词间允许空白（spring boot 命中 SpringBoot）。"""
+    tokens = phrase.strip().split()
+    if not tokens:
+        return False
+    body = r"\s*".join(re.escape(t) for t in tokens)
+    pattern = r"(?<![a-zA-Z0-9+#])" + body + r"(?![a-zA-Z0-9+#])"
+    return re.search(pattern, haystack_raw, flags=re.IGNORECASE) is not None
+
+
+def _skill_in_text(skill: str, haystack_norm: str, haystack_raw: str) -> bool:
+    """判断技能是否出现在简历中，兼容 JD 把技能写成一句话的情况。"""
     if not skill.strip():
         return False
-    if skill.isascii():
-        tokens = skill.strip().split()
-        if not tokens:
-            return False
-        # 词与词之间允许 0 个或多个空白：既匹配 "spring boot" 也匹配 "SpringBoot"
-        body = r"\s*".join(re.escape(t) for t in tokens)
-        pattern = r"(?<![a-zA-Z0-9+#])" + body + r"(?![a-zA-Z0-9+#])"
-        return re.search(pattern, haystack_raw, flags=re.IGNORECASE) is not None
-    return _normalize(skill) in haystack_norm
+    for variant in _skill_variants(skill):
+        # 1) 纯英文短语：整段按词边界匹配
+        if variant.isascii():
+            if _ascii_phrase_in_text(variant, haystack_raw):
+                return True
+            continue
+        # 2) 英文 + 中文混合（如 "Linux 常用命令"、"Java 至少一门语言"）：提取其中的英文技能词判断
+        ascii_tokens = _ASCII_TOKEN.findall(variant)
+        if ascii_tokens:
+            if any(_ascii_phrase_in_text(t, haystack_raw) for t in ascii_tokens):
+                return True
+        # 3) 纯中文：子串匹配
+        if not ascii_tokens and _normalize(variant) in haystack_norm:
+            return True
+    return False
 
 
 def compute_skill_coverage(
